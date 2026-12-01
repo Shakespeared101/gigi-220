@@ -1,3 +1,5 @@
 numpy
 onnxruntime
 phonemizer==2.2.1
+six  # imported by phonemizer 2.2.1 but not declared as its dependency
+setuptools<81  # phonemizer 2.2.1 imports pkg_resources, removed in setuptools 81+
