@@ -1,0 +1,47 @@
+name: Hiro Web Portal (GitHub Pages)
+
+# Builds the Hiro web portal in hiro-app/ and publishes it to the gh-pages
+# branch, which GitHub Pages serves at https://<owner>.github.io/<repo>/.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'hiro-app/**'
+      - '.github/workflows/hiro-app-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hiro-app-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hiro-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hiro-app/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test
+
+      # build-web copies config.example.ts to config.local.ts when it is missing,
+      # so the public build never contains real API credentials.
+      - run: npm run build-web
+
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: hiro-app/dist
+          publish_branch: gh-pages
