@@ -32,9 +32,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          # libgl1 replaces libgl1-mesa-glx (removed in Ubuntu 24.04, now ubuntu-latest).
+          # libgl1 replaces libgl1-mesa-glx (removed in Ubuntu 24.04+; ubuntu-latest is now 26.04).
           # espeak-ng is needed by the Nix TTS phonemizer that gigi.expression.speech imports.
-          sudo apt-get install -y portaudio19-dev libasound2-dev ffmpeg libgl1 espeak-ng
+          # pulseaudio: on Ubuntu 26.04 runners PortAudio initializes its PulseAudio backend when
+          # sounddevice is imported, and fails without a server (started below).
+          sudo apt-get install -y portaudio19-dev libasound2-dev ffmpeg libgl1 espeak-ng pulseaudio
+          pulseaudio -D --exit-idle-time=-1
 
       - name: Install Python dependencies
         run: |
