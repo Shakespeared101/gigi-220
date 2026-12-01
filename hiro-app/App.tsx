@@ -37,6 +37,7 @@ import {
   CalibrationStatusInfo,
   ChannelScanResult,
 } from './src/types';
+import type { BinId, BinPose, BinPoseMap } from './src/types';
 import { STRATEGY_CATALOG_STR } from './src/constants/strategies';
 import { getActivityMetadata } from './src/constants/activities';
 // Modular View Components
@@ -47,6 +48,7 @@ import {
   MotorCalibrationView,
   DEFAULT_MOTOR_CALIBRATION_MAP,
 } from './src/components/Calibration/MotorCalibrationView';
+import { BinPointingView } from './src/components/FirstAid/BinPointingView';
 import { PlannerView } from './src/components/Planner/PlannerView';
 import { InteractionView } from './src/components/Interaction/InteractionView';
 import { ManagerView } from './src/components/Manager/ManagerView';
@@ -291,7 +293,7 @@ function AppContent({
   handleLogout,
 }: AppContentProps) {
   // Tab Navigation State
-  const [activeTab, setActiveTab] = useState<'console' | 'activities' | 'calibration' | 'planner' | 'interaction' | 'manager'>('console');
+  const [activeTab, setActiveTab] = useState<'console' | 'activities' | 'calibration' | 'bins' | 'planner' | 'interaction' | 'manager'>('console');
   const isMobileBrowser =
     Platform.OS === 'web' &&
     typeof navigator !== 'undefined' &&
@@ -547,6 +549,9 @@ function AppContent({
   const [calibrationStatusInfo, setCalibrationStatusInfo] =
     useState<CalibrationStatusInfo | null>(null);
   const [isSavingCalibration, setIsSavingCalibration] = useState<boolean>(false);
+  // Hiro supply-bin pointing poses (bin_* daemon commands)
+  const [binPoses, setBinPoses] = useState<BinPoseMap | null>(null);
+  const [binBusy, setBinBusy] = useState<string | null>(null);
   const [isTestingGesture, setIsTestingGesture] = useState<boolean>(false);
   const [activeGestureName, setActiveGestureName] = useState<string | null>(null);
   const [isScanningChannels, setIsScanningChannels] = useState<boolean>(false);
@@ -775,6 +780,28 @@ function AppContent({
           ? 'Motor calibration saved to Gigi! Physical movement is now unlocked.'
           : 'Calibration file saved, but some required joints still have uncalibrated or template bounds (290..310). Please verify Neck, Torso, and Shoulders.'
       );
+    } else if (msg.status === 'bin_poses') {
+      if (msg.bins && typeof msg.bins === 'object') {
+        setBinPoses(msg.bins);
+      }
+      if (typeof msg.calibrated === 'boolean') {
+        setIsRobotCalibrated(msg.calibrated);
+      }
+      addLog('Loaded supply bin pointing poses from Hiro.', 'success');
+    } else if (msg.status === 'bin_moved') {
+      setBinBusy(null);
+    } else if (msg.status === 'bin_saved') {
+      if (msg.bins && typeof msg.bins === 'object') {
+        setBinPoses(msg.bins);
+      }
+      setBinBusy(null);
+      addLog(msg.message || `Saved pointing pose for ${msg.bin}.`, 'success');
+    } else if (msg.status === 'bin_pointed') {
+      setBinBusy(null);
+      addLog(msg.message || `Pointed at ${msg.bin}.`, 'success');
+    } else if (msg.status === 'bin_homed' || msg.status === 'bin_released') {
+      setBinBusy(null);
+      addLog(msg.message || 'Arms returned home.', 'info');
     } else if (msg.status === 'list') {
       if (typeof msg.calibrated === 'boolean') {
         setIsRobotCalibrated(msg.calibrated);
@@ -1092,6 +1119,7 @@ function AppContent({
         Alert.alert('Success', `Plan saved successfully on robot as:\n${msg.folder}`);
       }
     } else if (msg.status === 'error') {
+      setBinBusy(null);
       setIsScanningChannels(false);
       setScanProgressChannel(null);
       setIsTestingGesture(false);
@@ -1395,6 +1423,8 @@ function AppContent({
     setIsLoadingScripts(false);
     setIsRobotCalibrated(null);
     setMotorCalibration(null);
+    setBinPoses(null);
+    setBinBusy(null);
     setCalibrationStatusInfo(null);
     setIsSavingCalibration(false);
     setIsTestingGesture(false);
@@ -1448,6 +1478,32 @@ function AppContent({
   const handleSaveCalibration = (motors: MotorCalibrationMap) => {
     setIsSavingCalibration(true);
     sendJsonCommand({ command: 'calib_save', motors });
+  };
+
+  const handleFetchBins = () => {
+    sendJsonCommand({ command: 'bin_get' });
+  };
+
+  const handlePreviewBinPose = (bin: BinId, pose: BinPose) => {
+    sendJsonCommand({ command: 'bin_move', bin, pose });
+  };
+
+  const handleSaveBinPose = (bin: BinId, pose: BinPose) => {
+    setBinBusy(`Saving pose for ${binPoses?.[bin]?.supply ?? bin}…`);
+    sendJsonCommand({ command: 'bin_save', bin, pose });
+  };
+
+  const handlePointAtBin = (bin: BinId) => {
+    setBinBusy(`Pointing at ${binPoses?.[bin]?.supply ?? bin}…`);
+    sendJsonCommand({ command: 'bin_point', bin, hold: 2 });
+  };
+
+  const handleHomeArms = () => {
+    sendJsonCommand({ command: 'bin_home' });
+  };
+
+  const handleReleaseBinMotors = () => {
+    sendJsonCommand({ command: 'bin_release' });
   };
 
   const handleRunVoiceCalibrationWizard = () => {
@@ -2181,6 +2237,24 @@ Conform strictly to JSON state machine specification:
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
+          style={[styles.tabButton, activeTab === 'bins' && styles.tabButtonActive]}
+          onPress={() => {
+            setActiveTab('bins');
+            if (connectionStatus === 'connected' && !binPoses) {
+              handleFetchBins();
+            }
+          }}
+          activeOpacity={0.8}
+          accessibilityRole="tab"
+          focusable={true}
+          accessibilityLabel="Bin Pointing Calibration tab"
+          accessibilityState={{ selected: activeTab === 'bins' }}
+        >
+          <Text style={[styles.tabButtonText, activeTab === 'bins' && styles.tabButtonTextActive]}>
+            🩹 Bin Pointing
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
           style={[styles.tabButton, activeTab === 'planner' && styles.tabButtonActive]}
           onPress={() => setActiveTab('planner')}
           activeOpacity={0.8}
@@ -2305,6 +2379,19 @@ Conform strictly to JSON state machine specification:
           onTestGesture={handleTestGesture}
           onSaveCalibration={handleSaveCalibration}
           onRunVoiceCalibrationWizard={handleRunVoiceCalibrationWizard}
+        />
+      ) : activeTab === 'bins' ? (
+        <BinPointingView
+          connectionStatus={connectionStatus}
+          isRobotCalibrated={isRobotCalibrated}
+          binPoses={binPoses}
+          binBusy={binBusy}
+          onFetchBins={handleFetchBins}
+          onPreviewPose={handlePreviewBinPose}
+          onSavePose={handleSaveBinPose}
+          onPointAtBin={handlePointAtBin}
+          onHomeArms={handleHomeArms}
+          onReleaseMotors={handleReleaseBinMotors}
         />
       ) : activeTab === 'planner' ? (
         <PlannerView

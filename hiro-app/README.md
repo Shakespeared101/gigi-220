@@ -12,6 +12,31 @@ We extend it here with Hiro's first-aid features, such as box-pointing calibrati
   `config.example.ts`, so the AI Lesson Planner needs your own Azure OpenAI key to work.
 - **Node 25+:** run tests with `NODE_OPTIONS=--no-experimental-webstorage npm test`.
 
+### 🩹 Bin Pointing Calibration
+
+Hiro has six supply bins, three per side. The robot's **left arm** points at its left bins and its **right arm** at its right bins; the torso stays still.
+"Left" and "right" are from the robot's point of view, so its left bins are on *your* right when you face it.
+
+| Bin | Default supply | Bin | Default supply |
+|---|---|---|---|
+| `left_1` (front) | wipes | `right_1` (front) | burn cream |
+| `left_2` | gauze | `right_2` | ice packs |
+| `left_3` (back) | bandages | `right_3` (back) | gloves |
+
+1. Sync the latest robot code (`python tools/sync_to_robot.py` from the repo root, after setting `ROBOT_IP` in that script).
+2. Connect in **Chat & Manual Control**, then open **🩹 Bin Pointing**.
+3. Pick a bin, nudge shoulder / elbow / neck until the hand points squarely at it (the robot moves live), and press **Save pose**.
+4. **Test saved pose** points, holds 2 seconds, and returns home. **Point at all saved bins** runs the full demo sequence.
+5. **Release Motors** relaxes the servos and resumes ambient mode.
+
+Poses are stored on the robot in `hiroBinPoses.json` (git-ignored, like `motorData_calibrated.json`) as normalized values from -0.95 to 0.95.
+They are mapped onto the robot's existing motor calibration, so that calibration stays the default and the source of travel limits.
+Moves are refused while the robot is uncalibrated or while another activity is running.
+
+Robot daemon commands (JSON lines over Bluetooth, TCP, or WebSocket):
+`bin_get`, `bin_move {bin, pose}` (preview), `bin_save {bin, pose}`, `bin_point {bin | supply, hold}`, `bin_home`, `bin_release`.
+From a plain Bluetooth terminal, `bin_point gauze` works too. In Python, use `gigi.firstaid.point_at_bin(movement, "left_2")`, or `find_bin("gauze")` to look up a bin.
+
 ---
 
 # 📱 Gigi Classroom Assistant Mobile & Web Portal

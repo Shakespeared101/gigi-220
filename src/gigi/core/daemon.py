@@ -11,6 +11,7 @@ import sys
 import json
 import time
 import socket
+import queue
 import threading
 import subprocess
 import argparse
@@ -943,6 +944,187 @@ def pregenerate_activity_speech(plan_data, activity_folder):
         print(f"[SpeechPregen] Failed to pregenerate speech: {e}")
 
 
+class BinPointingSession:
+    """
+    Drives Hiro's arms directly from the daemon while bin pointing poses are
+    being calibrated or tested (bin_* commands).
+
+    Ambient alive mode is paused while the session owns the servos and is
+    resumed on bin_release. Foreground activities are never interrupted: the
+    session refuses to move while one is running.
+    """
+
+    def __init__(self):
+        self.movement = None
+        self.lock = threading.Lock()
+        self.paused_ambient = False
+        # One worker drains a FIFO queue so moves run in the order they were sent
+        # (rapid jogs must end on the latest pose; "point at all" keeps bin order).
+        self.queue = queue.Queue()
+        self.worker = None
+
+    def _acquire_movement(self):
+        """Returns (movement, error_dict). Exactly one of them is None."""
+        from gigi.hardware.calibration import is_motor_calibrated
+
+        if not is_motor_calibrated():
+            return None, {
+                "status": "error",
+                "error": "uncalibrated",
+                "message": "Physical motors are UNCALIBRATED! Movement is locked for safety. Please run motor calibration first.",
+                "requires_calibration": True,
+            }
+
+        status = execution_manager.get_status()
+        if status["running"]:
+            return None, {
+                "status": "error",
+                "error": "busy",
+                "message": f"Stop the running activity '{status['name']}' before calibrating bin pointing.",
+            }
+        if status.get("ambient"):
+            execution_manager.stop_current()  # pauses ambient mode
+            self.paused_ambient = True
+
+        if self.movement is None:
+            from gigi.expression.movement import Movement
+            self.movement = Movement()  # homes the robot gently on first use
+        return self.movement, None
+
+    def run(self, action, done_msg):
+        """Queues action(movement) for the worker thread, which then reports done_msg."""
+        self.queue.put((action, done_msg))
+        if self.worker is None or not self.worker.is_alive():
+            self.worker = threading.Thread(target=self._drain, daemon=True)
+            self.worker.start()
+
+    def _drain(self):
+        while True:
+            action, done_msg = self.queue.get()
+            with self.lock:
+                movement, err = self._acquire_movement()
+                if err:
+                    reply = err
+                else:
+                    try:
+                        action(movement)
+                        reply = done_msg
+                    except Exception as e:
+                        reply = {"status": "error", "message": f"Bin pointing failed: {e}"}
+            send_to_active_client(reply)
+
+    def release(self):
+        # Drop queued moves so nothing re-energizes the servos after release.
+        try:
+            while True:
+                self.queue.get_nowait()
+        except queue.Empty:
+            pass
+        with self.lock:
+            if self.movement is not None:
+                try:
+                    self.movement.release()
+                except Exception as e:
+                    print(f"[Daemon] Error releasing bin pointing motors: {e}")
+                self.movement = None
+            resume = self.paused_ambient
+            self.paused_ambient = False
+        if resume:
+            execution_manager.paused = False
+            execution_manager.start_ambient(greeting=False)
+        return resume
+
+
+bin_session = BinPointingSession()
+
+
+def handle_bin_command(command, msg, target_name):
+    """Handles bin_get / bin_move / bin_save / bin_point / bin_home / bin_release."""
+    from gigi.firstaid import bins as firstaid_bins
+    from gigi.hardware.calibration import is_motor_calibrated
+
+    msg = msg if isinstance(msg, dict) else {}
+
+    def _resolve_bin():
+        query = msg.get("bin") or msg.get("supply") or target_name
+        bin_id = firstaid_bins.find_bin(query) if query else None
+        if not bin_id:
+            send_to_active_client({
+                "status": "error",
+                "message": f"Unknown bin or supply '{query}'. Use one of: {', '.join(firstaid_bins.BIN_IDS)} or a supply name.",
+            })
+        return bin_id
+
+    if command == "bin_get":
+        send_to_active_client({
+            "status": "bin_poses",
+            "bins": firstaid_bins.load_bin_poses()["bins"],
+            "calibrated": is_motor_calibrated(),
+        })
+
+    elif command == "bin_move":
+        bin_id = _resolve_bin()
+        if not bin_id:
+            return
+        try:
+            pose = firstaid_bins.sanitize_pose(bin_id, msg.get("pose", {}))
+        except ValueError as e:
+            send_to_active_client({"status": "error", "message": str(e)})
+            return
+        targets = firstaid_bins.pointing_targets(bin_id)
+        targets.update(pose)
+        bin_session.run(
+            lambda m: m.move_sequence(m.smooth_sequence(motors_=targets, duration=0.4, number_steps=15)),
+            {"status": "bin_moved", "bin": bin_id, "pose": pose},
+        )
+
+    elif command == "bin_save":
+        bin_id = _resolve_bin()
+        if not bin_id:
+            return
+        try:
+            data = firstaid_bins.save_bin_pose(bin_id, msg.get("pose", {}), supply=msg.get("supply_name"))
+        except (ValueError, OSError) as e:
+            send_to_active_client({"status": "error", "message": f"Could not save bin pose: {e}"})
+            return
+        send_to_active_client({
+            "status": "bin_saved",
+            "bin": bin_id,
+            "bins": data["bins"],
+            "message": f"Saved pointing pose for {bin_id} ({data['bins'][bin_id]['supply']}).",
+        })
+
+    elif command == "bin_point":
+        bin_id = _resolve_bin()
+        if not bin_id:
+            return
+        hold = msg.get("hold", 2.0)
+        hold = float(hold) if isinstance(hold, (int, float)) and not isinstance(hold, bool) else 2.0
+        hold = max(0.0, min(hold, 10.0))
+        supply = firstaid_bins.load_bin_poses()["bins"][bin_id]["supply"]
+        bin_session.run(
+            lambda m: firstaid_bins.point_at_bin(m, bin_id, duration=1.0, hold=hold, return_home=True),
+            {"status": "bin_pointed", "bin": bin_id, "supply": supply,
+             "message": f"Pointed at {bin_id} ({supply})."},
+        )
+
+    elif command == "bin_home":
+        bin_session.run(
+            lambda m: m.home_position(duration=1.0),
+            {"status": "bin_homed", "message": "Arms returned to home pose."},
+        )
+
+    elif command == "bin_release":
+        resumed = bin_session.release()
+        send_to_active_client({
+            "status": "bin_released",
+            "message": "Motors released." + (" Ambient mode resumed." if resumed else ""),
+        })
+
+
+BIN_COMMANDS = ("bin_get", "bin_move", "bin_save", "bin_point", "bin_home", "bin_release")
+
+
 def process_command_line(line):
     command = None
     target_name = None
@@ -963,7 +1145,8 @@ def process_command_line(line):
             if first_word in [
                 "run", "stop", "status", "list", "exit", "calibrate",
                 "wifi_scan", "wifi-scan", "wifi_status", "wifi-status",
-                "wifi_connect", "wifi-connect", "sleep", "pause", "wake"
+                "wifi_connect", "wifi-connect", "sleep", "pause", "wake",
+                "bin_get", "bin_point", "bin_home", "bin_release",
             ]:
                 command = first_word
                 if len(parts) > 1:
@@ -1280,6 +1463,9 @@ def process_command_line(line):
                 "message": f"Failed to save custom interaction: {str(e)}",
             })
 
+    elif command in BIN_COMMANDS:
+        handle_bin_command(command, msg, target_name)
+
     elif command == "exit":
         send_to_active_client({"status": "exiting", "message": "Goodbye!"})
         global active_client
@@ -1335,6 +1521,9 @@ def handle_client_connection(client_wrapper):
             if active_client == client_wrapper:
                 active_client = None
         client_wrapper.close()
+        if bin_session.movement is not None or bin_session.paused_ambient:
+            # Don't leave arms powered (or ambient paused) if the portal drops mid-calibration.
+            bin_session.release()
         print("[Daemon] Client connection closed.")
 
 

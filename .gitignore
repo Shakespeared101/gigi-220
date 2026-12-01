@@ -246,4 +246,7 @@ motorData_calibrated.json
 temp/
 backups/
 
-
+
+# Hiro: robot-local bin pointing poses (depend on where the bins sit around each robot)
+hiroBinPoses.json
+.hiroBinPoses.*.tmp
