@@ -11,7 +11,7 @@
     "web": "npm run ensure-config && vite",
     "build-web": "npm run ensure-config && vite build",
     "predeploy": "npm run build-web",
-    "deploy": "gh-pages -d dist",
+    "deploy": "gh-pages -d dist --nojekyll",
     "ensure-config": "node -e \"const f=require('fs');if(!f.existsSync('config.local.ts')){f.copyFileSync('config.example.ts','config.local.ts');console.log('Created placeholder config.local.ts from config.example.ts')}\""
   },
   "dependencies": {
