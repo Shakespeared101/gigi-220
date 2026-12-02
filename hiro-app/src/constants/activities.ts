@@ -13,6 +13,13 @@ export interface ActivityMetadata {
 }
 
 export const CORE_ACTIVITIES_CATALOG: Record<string, ActivityMetadata> = {
+  hiro_first_aid: {
+    displayName: 'Hiro First Aid',
+    category: 'autonomous',
+    description: 'Listens for "Hiro, help" or an injury description, points at the right supply bin, and talks the person through care in short steps. Tells them to get help for serious injuries.',
+    icon: '🩹',
+    badge: 'First Aid',
+  },
   math_quest: {
     displayName: 'Math Quest',
     category: 'learning',
