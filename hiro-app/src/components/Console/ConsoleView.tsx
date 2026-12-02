@@ -139,7 +139,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
       <View style={styles.card}>
         <View style={[styles.cardHeaderAccent, { backgroundColor: '#5C38FF' }]} />
         <Text accessibilityRole="header" aria-level={2} style={styles.cardSectionTitle}>
-          🔌 Step 1: Connect to Gigi
+          🔌 Step 1: Connect to Hiro
         </Text>
 
         {connectionMode === 'serial' ? (
@@ -167,14 +167,14 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                 </Text>
                 <Text style={{ color: '#475569', fontSize: 11, lineHeight: 16 }}>
                   1. Make sure <Text style={{ fontWeight: '700' }}>orangepi5pro</Text> is paired in your phone's Android Bluetooth settings first.
-                  {'\n'}2. Click <Text style={{ fontWeight: '700' }}>Connect to Gigi</Text> below.
+                  {'\n'}2. Click <Text style={{ fontWeight: '700' }}>Connect to Hiro</Text> below.
                   {'\n'}3. Chrome's device selection prompt will appear (which reads "...wants to connect to a serial port").
                   {'\n'}4. Select <Text style={{ fontWeight: '700' }}>orangepi5pro</Text> from the list to connect via Bluetooth!
                 </Text>
               </View>
             ) : (
               <Text style={{ color: '#706B8E', fontSize: 13, marginTop: 4, lineHeight: 18 }}>
-                Make sure your Gigi robot is turned on and paired in your computer's Bluetooth settings first.
+                Make sure your Hiro robot is turned on and paired in your computer's Bluetooth settings first.
                 Then click Connect below and choose "orangepi5pro" from the browser list.
               </Text>
             )}
@@ -185,12 +185,12 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
               📱 Direct Bluetooth Connection (Classic)
             </Text>
             <Text style={{ color: '#706B8E', fontSize: 13, marginTop: 4, marginBottom: 12, lineHeight: 18 }}>
-              Make sure your Gigi robot is turned on and paired in your phone's Bluetooth settings first.
+              Make sure your Hiro robot is turned on and paired in your phone's Bluetooth settings first.
             </Text>
 
             {connectionStatus === 'disconnected' && (
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.inputLabel}>Select Gigi Bluetooth Device:</Text>
+                <Text style={styles.inputLabel}>Select Hiro Bluetooth Device:</Text>
                 {sortedBtDevices.length > 0 ? (
                   <View style={{ gap: 8, marginTop: 6 }}>
                     {sortedBtDevices.map((item) => {
@@ -234,14 +234,14 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
             activeOpacity={0.85}
             accessibilityRole="button"
             focusable={true}
-            accessibilityLabel="Establish Connection with Gigi robot"
+            accessibilityLabel="Establish Connection with Hiro robot"
           >
-            <Text style={styles.buttonText}>Connect to Gigi</Text>
+            <Text style={styles.buttonText}>Connect to Hiro</Text>
           </TouchableOpacity>
         ) : connectionStatus === 'connecting' ? (
           <View style={[styles.connectButton, styles.buttonDisabled]}>
             <ActivityIndicator size="small" color="#FFF" style={{ marginRight: 10 }} />
-            <Text style={styles.buttonText}>Connecting to Gigi...</Text>
+            <Text style={styles.buttonText}>Connecting to Hiro...</Text>
           </View>
         ) : (
           <TouchableOpacity
@@ -250,9 +250,9 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
             activeOpacity={0.85}
             accessibilityRole="button"
             focusable={true}
-            accessibilityLabel="Terminate Link and disconnect from Gigi robot"
+            accessibilityLabel="Terminate Link and disconnect from Hiro robot"
           >
-            <Text style={styles.buttonText}>Disconnect from Gigi</Text>
+            <Text style={styles.buttonText}>Disconnect from Hiro</Text>
           </TouchableOpacity>
         )}
 
@@ -322,7 +322,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
             ) : (
               <View style={{ gap: 4 }}>
                 <Text style={{ fontSize: 13, color: '#B45309', fontWeight: '700' }}>
-                  Gigi is not connected to local Wi-Fi.
+                  Hiro is not connected to local Wi-Fi.
                 </Text>
                 <Text style={{ fontSize: 12, color: '#64748B', lineHeight: 18 }}>
                   Scan and join your Wi-Fi network below to enable SSH access and remote programming.
@@ -470,7 +470,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                   <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>Connecting to {customSsid}...</Text>
                 </>
               ) : (
-                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>Connect Gigi to Wi-Fi</Text>
+                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>Connect Hiro to Wi-Fi</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -482,7 +482,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                 Robot Idle State: {isAmbientAlive ? '🟢 Alive & Tracking' : '💤 Resting'}
               </Text>
               <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                {isAmbientAlive ? 'Gigi is actively tracking and looking around' : 'Motors and sensors are resting'}
+                {isAmbientAlive ? 'Hiro is actively tracking and looking around' : 'Motors and sensors are resting'}
               </Text>
             </View>
             {isAmbientAlive ? (
@@ -520,7 +520,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
           {/* Local Wi-Fi Router */}
           <View style={{ marginTop: 14 }}>
             <Text style={{ fontSize: 14, fontWeight: '700', color: '#334155' }}>
-              Initialize Gigi's Wi-Fi Router (Local Hotspot)
+              Initialize Hiro's Wi-Fi Router (Local Hotspot)
             </Text>
             <View style={{ alignSelf: 'flex-start', backgroundColor: wifiStatus?.hotspot_active ? '#E3FAF0' : '#F1F5F9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, marginTop: 8 }}>
               <Text style={{ fontSize: 11, fontWeight: '700', color: wifiStatus?.hotspot_active ? '#00875A' : '#64748B' }}>
@@ -571,7 +571,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                   activeOpacity={0.85}
                 >
                   {isTogglingHotspot && <ActivityIndicator size="small" color="#FFFFFF" />}
-                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>🛑 Stop Gigi's Wi-Fi Router</Text>
+                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>🛑 Stop Hiro's Wi-Fi Router</Text>
                 </TouchableOpacity>
                 <View style={{ marginTop: 10, backgroundColor: '#0F172A', borderRadius: 8, padding: 12, gap: 6 }}>
                   <Text style={{ color: '#CBD5E1', fontSize: 12 }}>
@@ -619,7 +619,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                 activeOpacity={0.85}
               >
                 {isTogglingHotspot && <ActivityIndicator size="small" color="#FFFFFF" />}
-                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>📡 Initialize Gigi's Wi-Fi Router</Text>
+                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700' }}>📡 Initialize Hiro's Wi-Fi Router</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -637,7 +637,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
               </Text>
             </View>
             <Text style={{ fontSize: 12, color: '#64748B', lineHeight: 18, marginTop: 10, marginBottom: 12 }}>
-              Opens an interactive Linux terminal to Gigi directly inside this browser over Bluetooth (works on Mac & Windows with zero Python setup) while keeping your computer's Wi-Fi/internet active.
+              Opens an interactive Linux terminal to Hiro directly inside this browser over Bluetooth (works on Mac & Windows with zero Python setup) while keeping your computer's Wi-Fi/internet active.
             </Text>
             <TouchableOpacity
               onPress={() => onToggleBtSsh?.(!btSshStatus?.enabled)}
@@ -953,7 +953,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
               })
             ) : (
               <View style={styles.consoleEmptyContainer}>
-                <Text style={styles.consolePlaceholder}>🤖 Gigi is ready!</Text>
+                <Text style={styles.consolePlaceholder}>🤖 Hiro is ready!</Text>
                 <Text style={styles.consoleSubPlaceholder}>Waiting for your command...</Text>
               </View>
             )}

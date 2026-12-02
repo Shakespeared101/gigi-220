@@ -396,7 +396,7 @@ def play_math_quest(gigi_instance: Character | None = None) -> None:
             time.sleep(1.0)
 
         gigi.run_character(
-            viseme_data={'text': "Hello adventurer! Welcome to Gigi's Math Quest!", 'file': None},
+            viseme_data={'text': "Hello adventurer! Welcome to Hiro's Math Quest!", 'file': None},
             movement_data='wave_hello'
         )
 

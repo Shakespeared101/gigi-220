@@ -55,7 +55,7 @@ import os
 from PIL import Image
 import math
 from gigi.expression.face_definitions import *
-from gigi.core.config import IS_ROBOT, ASSETS_DIR, DEFAULT_CHARACTER
+from gigi.core.config import IS_ROBOT, ASSETS_DIR, DEFAULT_CHARACTER, ROBOT_NAME
 import typing as t
 
 # --- Backend selection and platform dependencies ---
@@ -1394,7 +1394,7 @@ class Face:
             )
             font_feedback = cv2.FONT_HERSHEY_SIMPLEX
             feedback_str = (
-                f"Gigi heard: '{heard_text}'   |   "
+                f"{ROBOT_NAME} heard: '{heard_text}'   |   "
                 f"Try saying: '{expected_text}'"
             )
             cv2.putText(
@@ -1537,7 +1537,7 @@ class Face:
             canvas.blit(card_surf, (40, box_y))
             font_feedback = pygame.font.SysFont("Arial", 20, bold=True)
             feedback_str = (
-                f"Gigi heard: '{heard_text}'   |   "
+                f"{ROBOT_NAME} heard: '{heard_text}'   |   "
                 f"Try saying: '{expected_text}'"
             )
             feedback_surf = font_feedback.render(

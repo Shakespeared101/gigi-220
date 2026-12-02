@@ -139,7 +139,7 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
         {connectionStatus !== 'connected' ? (
           <View style={styles.emptyContainer}>
             <Text style={{ fontSize: 24, marginBottom: 12, textAlign: 'center' }}>⚠️</Text>
-            <Text style={styles.emptyText}>Gigi is Offline</Text>
+            <Text style={styles.emptyText}>Hiro is Offline</Text>
             <Text style={[styles.emptySubText, { textAlign: 'center', marginTop: 4 }]}>
               Please establish a connection in the "Chat & Manual Control" tab first before selecting activities.
             </Text>
@@ -151,7 +151,7 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
               onPress={handlePing}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Get refreshed list of activities from Gigi robot"
+              accessibilityLabel="Get refreshed list of activities from Hiro robot"
             >
               {isLoadingScripts ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -340,7 +340,7 @@ export const ActivitiesView: React.FC<ActivitiesViewProps> = ({
                 <View style={styles.emptyContainer}>
                   <Text style={styles.emptyText}>No activities loaded yet.</Text>
                   <Text style={styles.emptySubText}>
-                    Click the button above to load activities from the Gigi robot.
+                    Click the button above to load activities from the Hiro robot.
                   </Text>
                 </View>
               )

@@ -431,7 +431,7 @@ def play_story_game(gigi_instance: Character | None = None) -> None:
 
         story_history: list[dict[str, str]] = []
         system_prompt = (
-            f"You are Gigi, a friendly and perky social robot. You are playing a make-belief story game with a child "
+            f"You are {robot_config.ROBOT_FULL_NAME}, a friendly and perky social robot. You are playing a make-belief story game with a child "
             f"who brought a {detected_prop}. You are taking turns telling the story. Continue the story with exactly "
             f"ONE short, highly imaginative, child-friendly sentence. Do not repeat speaker names or write list points."
         )

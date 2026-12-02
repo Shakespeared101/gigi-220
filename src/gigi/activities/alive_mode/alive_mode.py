@@ -55,7 +55,7 @@ from types import FrameType
 
 # --- Robot framework dependencies ---
 from gigi.core.robot import GigiRobot as Character
-from gigi.core.config import IS_ROBOT
+from gigi.core.config import IS_ROBOT, ROBOT_FULL_NAME, ROBOT_NAME
 from gigi.hardware.identity import (
     get_robot_spoken_bt_id,
     is_first_bt_connection_done,
@@ -176,12 +176,12 @@ def main() -> None:
         elif ANNOUNCE_BT_ID_ON_WAKEUP and not is_first_bt_connection_done():
             spoken_id = get_robot_spoken_bt_id()
             greeting_text = (
-                f"Hello everyone! I am Gigi {spoken_id}, "
+                f"Hello everyone! I am {ROBOT_NAME} {spoken_id}, "
                 "it is wonderful to meet you today!"
             )
         else:
             greeting_text = (
-                "Hello everyone! I am Gigi. "
+                f"Hello everyone! I'm {ROBOT_FULL_NAME}, your first aid robot. "
                 "It is wonderful to meet you today!"
             )
 

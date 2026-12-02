@@ -140,7 +140,7 @@ def cmd_demo(args):
     from gigi.core.robot import GigiRobot
     robot = GigiRobot(wakeup=True, activity="Demo")
     robot.run_character(
-        viseme_data={"text": "Hello! I am Gigi the social robot.", "file": None},
+        viseme_data={"text": "Hello! I am Hiro Hamada, your first aid robot.", "file": None},
         movement_data="wave_hello",
     )
 

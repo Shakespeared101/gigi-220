@@ -62,7 +62,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           numberOfLines={5}
           value={interactionPrompt}
           onChangeText={setInteractionPrompt}
-          placeholder="e.g. A Mastermind game where Gigi picks a secret 4-digit number and has the student guess it. gigi gives cows and bulls feedback..."
+          placeholder="e.g. A Mastermind game where Hiro picks a secret 4-digit number and has the student guess it. gigi gives cows and bulls feedback..."
           placeholderTextColor="#48446B"
         />
 
@@ -70,10 +70,10 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         <Text style={styles.exampleHeader}>Preset Templates:</Text>
         <View style={styles.exampleRow}>
           {[
-            'Mastermind: A 4-digit secret number guessing game with Gigi',
-            'Math Quest: Gigi asks multiplication questions to unlock a chest',
-            'Receptionist: Gigi greets visitors, asks their name, tracks faces',
-            'Story game: Gigi and user alternate sentences to build a story',
+            'Mastermind: A 4-digit secret number guessing game with Hiro',
+            'Math Quest: Hiro asks multiplication questions to unlock a chest',
+            'Receptionist: Hiro greets visitors, asks their name, tracks faces',
+            'Story game: Hiro and user alternate sentences to build a story',
           ].map((exPrompt) => (
             <TouchableOpacity
               key={exPrompt}

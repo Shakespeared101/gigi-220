@@ -67,6 +67,10 @@ BASE_ASSETS_PATH = base_assets_path
 # GIGI_CHARACTER=fuzzy to go back to the original Gigi face.
 DEFAULT_CHARACTER: str = os.environ.get("GIGI_CHARACTER", "hiro")
 
+# How the robot refers to itself in speech, LLM prompts and status messages.
+ROBOT_NAME: str = "Hiro"
+ROBOT_FULL_NAME: str = "Hiro Hamada"
+
 
 # ============================================================================
 # Platform Runtime & Hardware Acceleration (NPU/RK3588)
