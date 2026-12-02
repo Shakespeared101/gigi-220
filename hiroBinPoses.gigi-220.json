@@ -1,0 +1,77 @@
+{
+    "version": 1,
+    "bins": {
+        "left_1": {
+            "side": "left",
+            "position": 1,
+            "supply": "wipes",
+            "calibrated": true,
+            "pose": {
+                "left_shoulder": 0.95,
+                "left_elbow": -0.95,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:35:57"
+        },
+        "left_2": {
+            "side": "left",
+            "position": 2,
+            "supply": "gauze",
+            "calibrated": true,
+            "pose": {
+                "left_shoulder": 0.76,
+                "left_elbow": -0.95,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:37:09"
+        },
+        "left_3": {
+            "side": "left",
+            "position": 3,
+            "supply": "bandages",
+            "calibrated": true,
+            "pose": {
+                "left_shoulder": 0.58,
+                "left_elbow": -0.95,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:37:45"
+        },
+        "right_1": {
+            "side": "right",
+            "position": 1,
+            "supply": "burn cream",
+            "calibrated": true,
+            "pose": {
+                "right_shoulder": -0.66,
+                "right_elbow": 0.9,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:41:13"
+        },
+        "right_2": {
+            "side": "right",
+            "position": 2,
+            "supply": "ice packs",
+            "calibrated": true,
+            "pose": {
+                "right_shoulder": -0.84,
+                "right_elbow": 0.95,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:39:46"
+        },
+        "right_3": {
+            "side": "right",
+            "position": 3,
+            "supply": "gloves",
+            "calibrated": true,
+            "pose": {
+                "right_shoulder": -0.95,
+                "right_elbow": 0.95,
+                "neck": 0.0
+            },
+            "calibrated_at": "2026-12-03T02:38:47"
+        }
+    }
+}

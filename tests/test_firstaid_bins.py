@@ -95,6 +95,11 @@ class TestBinPoses(unittest.TestCase):
         self.assertIn("calibrated_at", entry)
         self.assertFalse(data["bins"]["right_1"]["calibrated"])
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX permissions only")
+    def test_saved_file_is_world_readable(self):
+        bins.save_bin_pose("left_1", {"left_shoulder": 0.2}, path=self.path)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o644)
+
     def test_corrupt_file_falls_back_to_defaults(self):
         self.path.write_text("{not json")
         data = bins.load_bin_poses(self.path)
