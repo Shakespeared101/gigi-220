@@ -350,7 +350,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                     </View>
                   ) : (
                     <View>
-                      <Text style={styles.stepInputLabel}>🤖 What Gigi will do in this step</Text>
+                      <Text style={styles.stepInputLabel}>🤖 What Hiro will do in this step</Text>
                       <TextInput
                         style={[styles.input, { minHeight: 45, textAlignVertical: 'top' }]}
                         multiline
@@ -359,7 +359,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                         accessibilityLabel="Step goal description"
                       />
 
-                      <Text style={styles.stepInputLabel}>💬 What Gigi will say to introduce this step</Text>
+                      <Text style={styles.stepInputLabel}>💬 What Hiro will say to introduce this step</Text>
                       <TextInput
                         style={[styles.input, { minHeight: 50, textAlignVertical: 'top' }]}
                         multiline
@@ -646,7 +646,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   focusable={true}
-                  accessibilityLabel="Save activity plan to Gigi robot"
+                  accessibilityLabel="Save activity plan to Hiro robot"
                 >
                   <Text style={styles.buttonText}>💾 SAVE TO ROBOT</Text>
                 </TouchableOpacity>
@@ -672,7 +672,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
 
             {!plannedFolder && (
               <Text style={styles.planSyncHint}>
-                ⚠️ Save the plan to Gigi to unlock the execution controls.
+                ⚠️ Save the plan to Hiro to unlock the execution controls.
               </Text>
             )}
           </View>

@@ -87,6 +87,7 @@ from gigi.core.config import (
     ASSETS_DIR,
     DEFAULT_TCP_PORT,
     DEFAULT_RFCOMM_CHANNEL,
+    ROBOT_NAME,
 )
 from gigi.core.remote_access import (
     get_hotspot_status,
@@ -2321,7 +2322,7 @@ def process_command_line(line: str) -> None:
 
         send_to_active_client({
             "status": "sleeping",
-            "message": "Gigi is now sleeping and resting motors.",
+            "message": f"{ROBOT_NAME} is now sleeping and resting motors.",
         })
 
     elif command in ["wake"]:
@@ -2329,7 +2330,7 @@ def process_command_line(line: str) -> None:
         success, res = execution_manager.start_ambient(greeting=False)
         send_to_active_client({
             "status": "awake",
-            "message": "Gigi is awake!",
+            "message": f"{ROBOT_NAME} is awake!",
             "ambient": success,
         })
 
@@ -2338,7 +2339,7 @@ def process_command_line(line: str) -> None:
         success, res = execution_manager.start_ambient(greeting=True, identify=True)
         send_to_active_client({
             "status": "identifying" if success else "error",
-            "message": "Gigi is waving to identify itself!" if success else str(res),
+            "message": f"{ROBOT_NAME} is waving to identify itself!" if success else str(res),
             "bt_name": get_robot_bt_name(),
         })
 
@@ -3331,7 +3332,7 @@ def handle_client_connection(client_wrapper: ConnectionWrapper) -> None:
             try:
                 client_wrapper.sendall(json.dumps({
                     "status": "busy",
-                    "message": "Another client is already connected to Gigi daemon.",
+                    "message": f"Another client is already connected to {ROBOT_NAME}.",
                 }).encode('utf-8') + b"\n")
                 client_wrapper.close()
             except Exception:
@@ -3348,7 +3349,7 @@ def handle_client_connection(client_wrapper: ConnectionWrapper) -> None:
     from gigi.hardware.calibration import is_motor_calibrated
     send_to_active_client({
         "status": "ready",
-        "message": "Connected to Gigi daemon. Ready for commands.",
+        "message": f"Connected to {ROBOT_NAME}. Ready for commands.",
         "calibrated": is_motor_calibrated(),
         "wifi": get_wifi_status(),
         "bt_name": get_robot_bt_name(),

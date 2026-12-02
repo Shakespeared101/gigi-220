@@ -49,7 +49,7 @@ def run_interactive_session():
     print("\n[Step 1/4] Initializing Face Display (Windowed mode)...")
     
     # Initialize Face in windowed mode
-    face = Face(character="fuzzy", full_screen=False)
+    face = Face(full_screen=False)
     
     print("[Step 2/4] Initializing Camera Feed (Port 0)...")
     cap = cv2.VideoCapture(0)

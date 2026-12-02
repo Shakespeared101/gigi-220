@@ -62,6 +62,15 @@ CHARACTER_FOLDER = str(PROJECT_ROOT / "Character") + "/"
 base_assets_path = str(ASSETS_DIR) + "/"
 BASE_ASSETS_PATH = base_assets_path
 
+# Face character drawn on the screen (a key of face_definitions.CHARACTERS).
+# "hiro" is the white face with two eyes joined by a line; set
+# GIGI_CHARACTER=fuzzy to go back to the original Gigi face.
+DEFAULT_CHARACTER: str = os.environ.get("GIGI_CHARACTER", "hiro")
+
+# How the robot refers to itself in speech, LLM prompts and status messages.
+ROBOT_NAME: str = "Hiro"
+ROBOT_FULL_NAME: str = "Hiro Hamada"
+
 
 # ============================================================================
 # Platform Runtime & Hardware Acceleration (NPU/RK3588)

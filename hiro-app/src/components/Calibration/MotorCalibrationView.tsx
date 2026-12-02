@@ -60,7 +60,7 @@ export const JOINT_METADATA: JointMeta[] = [
     required: true,
     defaultChannel: 1,
     defaultDirection: 'left',
-    description: 'Rotates Gigi’s head horizontally from right to left.',
+    description: 'Rotates Hiro’s head horizontally from right to left.',
     minGuide: 'Looking comfortably to the Right (~200–275 PWM)',
     centerGuide: 'Looking straight forward (~275–400 PWM)',
     maxGuide: 'Looking comfortably to the Left (~350–525 PWM)',
@@ -72,7 +72,7 @@ export const JOINT_METADATA: JointMeta[] = [
     required: true,
     defaultChannel: 0,
     defaultDirection: 'left',
-    description: 'Rotates Gigi’s upper body horizontally around the base.',
+    description: 'Rotates Hiro’s upper body horizontally around the base.',
     minGuide: 'Turned comfortably to the Right (~200–300 PWM)',
     centerGuide: 'Facing straight forward (~300–400 PWM)',
     maxGuide: 'Turned comfortably to the Left (~400–500 PWM)',
@@ -84,7 +84,7 @@ export const JOINT_METADATA: JointMeta[] = [
     required: true,
     defaultChannel: 2,
     defaultDirection: 'down',
-    description: 'Raises and lowers Gigi’s left arm.',
+    description: 'Raises and lowers Hiro’s left arm.',
     minGuide: 'Left arm raised UP safely (~200 PWM)',
     centerGuide: 'Neutral resting pose (~300–325 PWM)',
     maxGuide: 'Left arm lowered DOWN by side (~375–400 PWM)',
@@ -96,7 +96,7 @@ export const JOINT_METADATA: JointMeta[] = [
     required: true,
     defaultChannel: 3,
     defaultDirection: 'up',
-    description: 'Raises and lowers Gigi’s right arm (mirrored orientation).',
+    description: 'Raises and lowers Hiro’s right arm (mirrored orientation).',
     minGuide: 'Right arm lowered DOWN by side (~75–100 PWM)',
     centerGuide: 'Neutral resting pose (~150–175 PWM)',
     maxGuide: 'Right arm raised UP safely (~300–325 PWM)',
@@ -373,9 +373,9 @@ export const MotorCalibrationView: React.FC<MotorCalibrationViewProps> = ({
           </Text>
           <View style={styles.emptyContainer}>
             <Text style={{ fontSize: 28, marginBottom: 12, textAlign: 'center' }}>🔌</Text>
-            <Text style={styles.emptyText}>Gigi is Offline</Text>
+            <Text style={styles.emptyText}>Hiro is Offline</Text>
             <Text style={[styles.emptySubText, { textAlign: 'center', marginTop: 4 }]}>
-              Please connect to Gigi via Bluetooth in the "Chat & Manual Control" tab first to jog servos, discover channels, and save motor calibration.
+              Please connect to Hiro via Bluetooth in the "Chat & Manual Control" tab first to jog servos, discover channels, and save motor calibration.
             </Text>
           </View>
         </View>
@@ -422,7 +422,7 @@ export const MotorCalibrationView: React.FC<MotorCalibrationViewProps> = ({
               🔧 Interactive Motor Calibration Studio
             </Text>
             <Text style={{ fontSize: 12, color: '#64748B', lineHeight: 17 }}>
-              Jog PCA9685 servo channels in real time, wiggle channels to identify wiring, capture Min / Center / Max limits, and save directly to Gigi.
+              Jog PCA9685 servo channels in real time, wiggle channels to identify wiring, capture Min / Center / Max limits, and save directly to Hiro.
             </Text>
           </View>
 
@@ -647,7 +647,7 @@ export const MotorCalibrationView: React.FC<MotorCalibrationViewProps> = ({
               🔍 PCA9685 16-Channel Wiggle & Auto-Detection Scanner
             </Text>
             <Text style={{ fontSize: 12, color: '#64748B', marginBottom: 10 }}>
-              Click "⚡ Auto-Detect Active Channels" to probe all 16 channels using Gigi’s Torso camera (Torso pan produces the largest motion, followed by Neck, Shoulders, and Elbows), or tap any channel (0–15) to wiggle and assign it manually.
+              Click "⚡ Auto-Detect Active Channels" to probe all 16 channels using Hiro’s Torso camera (Torso pan produces the largest motion, followed by Neck, Shoulders, and Elbows), or tap any channel (0–15) to wiggle and assign it manually.
             </Text>
 
             {channelScanResult && !isScanningChannels && (

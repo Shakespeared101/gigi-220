@@ -1,5 +1,5 @@
 /**
- * Catalog and metadata for Gigi core package activities (gigi.activities).
+ * Catalog and metadata for Hiro core package activities (gigi.activities).
  * Maps robot package modules and scripts to clean display titles, icons,
  * subcategories, and rich descriptions.
  */
@@ -179,11 +179,11 @@ export function getActivityMetadata(rawName: string): ActivityMetadata {
 
     if (clean.includes('greeter') || clean.includes('morning')) {
       title = 'Classroom Morning Greeter';
-      desc = 'Gigi welcomes students, inquires about their mood, and responds with empathetic gestures.';
+      desc = 'Hiro welcomes students, inquires about their mood, and responds with empathetic gestures.';
       icon = '👋';
     } else if (clean.includes('guessing') || clean.includes('guess') || clean.includes('secret')) {
       title = 'Secret Number Challenge';
-      desc = 'Interactive number guessing puzzle where Gigi evaluates student answers.';
+      desc = 'Interactive number guessing puzzle where Hiro evaluates student answers.';
       icon = '🎯';
     }
 

@@ -19,7 +19,7 @@ export const CalibrationBanner: React.FC<CalibrationBannerProps> = ({
           <Text style={styles.calibrationWarningTitle}>Motors Uncalibrated (Movement Locked)</Text>
         </View>
         <Text style={styles.calibrationWarningText}>
-          Gigi's physical motors must be calibrated locally before running any activities to ensure correct PWM center points and prevent mechanical damage.
+          Hiro's physical motors must be calibrated locally before running any activities to ensure correct PWM center points and prevent mechanical damage.
         </Text>
         <TouchableOpacity
           style={styles.calibrationCalibrateButton}

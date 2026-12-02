@@ -1,4 +1,4 @@
-"""Run Hiro, the first-aid Gigi.
+"""Run Hiro, the first-aid robot.
 
 Hiro waits in standby, listening in short windows. When someone says its name,
 asks for help, or describes an injury ("Hiro, I cut my finger"), it:
@@ -42,7 +42,10 @@ from gigi.firstaid.dialogue import FirstAidDialogue  # noqa: E402
 from gigi.firstaid.triage import LLM_SYSTEM_PROMPT  # noqa: E402
 from gigi.hardware.calibration import is_motor_calibrated  # noqa: E402
 
-INTRO = "Hi, I'm Hiro, the first aid robot. If you get hurt, just say: Hiro, help."
+INTRO = (
+    f"Hello. I am {config.ROBOT_FULL_NAME}, your personal first aid companion. "
+    f"If you get hurt, just say: {config.ROBOT_NAME}, help."
+)
 POINT_DURATION = 1.0  # seconds to move the arm to a bin
 POINT_HOLD = 1.5  # seconds to keep pointing after speaking, so people can look
 
@@ -59,7 +62,7 @@ def main() -> None:
     print("====================================================")
 
     calibrated = is_motor_calibrated()
-    gigi = Character(character_name="fuzzy", wakeup=calibrated, activity="Hiro First Aid")
+    gigi = Character(wakeup=calibrated, activity="Hiro First Aid")
     gigi.disable_face_tracking = True
     if gigi.face:
         gigi.face.overlay_text = None

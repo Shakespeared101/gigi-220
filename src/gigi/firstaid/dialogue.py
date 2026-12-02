@@ -12,6 +12,11 @@ can be tested without hardware:
 - ``llm(text)``, optional, returns a model reply used to label injuries the
   rules did not recognize.
 
+Hiro talks like a gentle healthcare companion: it introduces itself when it
+hears "ow", asks for a pain rating from one to ten, and closes by asking
+"Are you satisfied with your care?". The safety lines (call 9 1 1, find a
+staff member) are never dressed up.
+
 Typical use from an activity::
 
     dialogue = FirstAidDialogue(say=..., listen=..., point=..., rest=...)
@@ -21,30 +26,49 @@ Typical use from an activity::
 
 import threading
 import time
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence
 
+from gigi.core.config import ROBOT_FULL_NAME
 from gigi.firstaid import bins as firstaid_bins
 from gigi.firstaid.triage import (
     ESCALATION_MESSAGE,
+    HIGH_PAIN,
     Triage,
-    classify_reply,
+    classify_satisfaction,
     is_wake,
     parse_injury_label,
+    parse_pain,
+    said_ow,
     strip_wake_words,
     triage,
 )
 
+GREETING = f"Hello. I am {ROBOT_FULL_NAME}, your personal first aid companion."
+WHAT_HAPPENED = "What happened? Is it a cut, a burn, or a bump?"
 ASK_PROMPTS = (
-    "I'm Hiro. I can help. What happened? Is it a cut, a burn, or a bump?",
+    f"{GREETING} {WHAT_HAPPENED}",
     "Sorry, I didn't catch that. Did you cut, burn, or bump yourself?",
 )
+OW_PROMPT = (
+    GREETING + " I was alerted to the need for medical attention when you said {word}. "
+    + WHAT_HAPPENED
+)
+PAIN_QUESTION = "On a scale of one to ten, how would you rate your pain?"
+HIGH_PAIN_REPLY = (
+    "That sounds very painful. It's alright to cry. Crying is a natural response to pain."
+)
+HIGH_PAIN_STEP = "Because your pain is high, please have a staff member take a look at it."
+PAIN_OK_REPLY = "Okay. Here is what to do."
 NOT_UNDERSTOOD = (
     "I'm not sure what happened. Please find a staff member to help you. "
     "The first aid supplies are in the bins beside me."
 )
 NO_ANSWER = "Okay. I'll be right here if you need me."
-FOLLOW_UP = "Do you need anything else? You can say repeat to hear the steps again."
-GOODBYE = "Okay. Take care of yourself. I'll be right here."
+FOLLOW_UP = (
+    "Are you satisfied with your care? You can also say repeat to hear the steps again."
+)
+NOT_SATISFIED = "I'm sorry. What else can I help you with?"
+GOODBYE = "You have been very brave. I will be right here if you need me."
 STAY = "Stay calm. I'll stay right here with you."
 MAX_FOLLOW_UPS = 3
 
@@ -64,6 +88,7 @@ class FirstAidDialogue:
         llm: Optional[Callable[[str], Optional[str]]] = None,
         llm_timeout: float = 8.0,
         listen_timeout: float = 12.0,
+        pain_timeout: float = 6.0,
         step_pause: float = 0.8,
         log: Optional[Callable[[str], None]] = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -76,10 +101,12 @@ class FirstAidDialogue:
         self.llm = llm
         self.llm_timeout = llm_timeout
         self.listen_timeout = listen_timeout
+        self.pain_timeout = pain_timeout
         self.step_pause = step_pause
         self.log = log or (lambda msg: print(f"[Hiro] {msg}"))
         self.sleep = sleep
         self.last_result: Optional[Triage] = None
+        self.last_pain: Optional[int] = None
 
     # --- States -----------------------------------------------------------
 
@@ -92,8 +119,17 @@ class FirstAidDialogue:
         self.respond(heard)
         return True
 
-    def respond(self, first_text: str = "") -> Optional[Triage]:
-        """Runs one interaction, starting from what woke Hiro."""
+    def respond(
+        self,
+        first_text: str = "",
+        nested: bool = False,
+        prompts: Optional[Sequence[str]] = None,
+    ) -> Optional[Triage]:
+        """Runs one interaction, starting from what woke Hiro.
+
+        ``nested`` marks a second injury raised during the follow-up, which
+        skips the pain question. ``prompts`` replaces the opening questions.
+        """
         started = time.monotonic()
         heard: List[str] = []
         text = strip_wake_words(first_text)
@@ -109,7 +145,11 @@ class FirstAidDialogue:
             return result
 
         if not result.understood:
-            result = self._ask(heard)
+            if prompts is None:
+                ow = said_ow(first_text)
+                first = OW_PROMPT.format(word=ow) if ow else ASK_PROMPTS[0]
+                prompts = (first, ASK_PROMPTS[1])
+            result = self._ask(heard, prompts)
             if result is None:
                 return None
 
@@ -136,16 +176,21 @@ class FirstAidDialogue:
             self.say(STAY)
             return result
 
-        self._instruct(result.steps())
-        self._follow_up(result)
+        steps = result.steps()
+        if not nested:
+            pain = self._ask_pain()
+            if pain is not None and pain >= HIGH_PAIN:
+                steps.append(HIGH_PAIN_STEP)
+        self._instruct(steps)
+        self._follow_up(steps)
         return result
 
     # --- Steps ------------------------------------------------------------
 
-    def _ask(self, heard: List[str]) -> Optional[Triage]:
+    def _ask(self, heard: List[str], prompts: Sequence[str]) -> Optional[Triage]:
         """Asks what happened, up to twice, then tries the language model."""
         any_answer = bool(heard)
-        for prompt in ASK_PROMPTS:
+        for prompt in prompts:
             self.say(prompt)
             answer = self.listen(self.listen_timeout)
             self.log(f"Heard: '{answer}'")
@@ -198,26 +243,38 @@ class FirstAidDialogue:
                 side = firstaid_bins.bin_side(bin_id)
                 self.say(f"The {supply} {_is_are(supply)} in the bins on my {side}.")
 
+    def _ask_pain(self) -> Optional[int]:
+        """Asks for a 0–10 pain rating. Returns None if there was no usable answer."""
+        self.say(PAIN_QUESTION)
+        answer = self.listen(self.pain_timeout)
+        pain = parse_pain(answer)
+        self.log(f"Pain: '{answer}' -> {pain}")
+        self.last_pain = pain
+        if pain is None:
+            return None
+        self.say(HIGH_PAIN_REPLY if pain >= HIGH_PAIN else PAIN_OK_REPLY)
+        return pain
+
     def _instruct(self, steps: List[str]) -> None:
         for number, step in enumerate(steps, start=1):
             self.say(f"Step {number}. {step}")
             self.sleep(self.step_pause)
 
-    def _follow_up(self, result: Triage) -> None:
+    def _follow_up(self, steps: List[str]) -> None:
         for _ in range(MAX_FOLLOW_UPS):
             self.say(FOLLOW_UP)
             answer = self.listen(8.0)
             self.log(f"Follow-up: '{answer}'")
-            reply = classify_reply(answer)
+            reply = classify_satisfaction(answer)
             if reply == "repeat":
-                self._instruct(result.steps())
+                self._instruct(steps)
                 continue
             follow = triage(strip_wake_words(answer))
             if follow.understood:
-                self.respond(answer)
+                self.respond(answer, nested=True)
                 return
-            if reply == "yes":
-                self.respond("")
+            if reply == "not_satisfied":
+                self.respond("", nested=True, prompts=(NOT_SATISFIED, ASK_PROMPTS[1]))
                 return
             self.say(GOODBYE)
             return

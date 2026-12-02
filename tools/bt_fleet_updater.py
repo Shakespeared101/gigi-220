@@ -223,11 +223,12 @@ def build_local_master_manifest(repo_root: Path = REPO_ROOT) -> tuple[dict[str, 
         add_repo_file(rel_posix, mode=fmode)
 
     # 4. Face slice assets & restored activity plan / custom interaction JSONs
-    fuzzy_dir = repo_root / "Assets" / "face" / "fuzzy"
-    if fuzzy_dir.is_dir():
-        for png_path in sorted(fuzzy_dir.rglob("*.png")):
-            rel_posix = png_path.relative_to(repo_root).as_posix()
-            add_repo_file(rel_posix, mode=0o644)
+    for character in ("fuzzy", "hiro"):
+        face_dir = repo_root / "Assets" / "face" / character
+        if face_dir.is_dir():
+            for png_path in sorted(face_dir.rglob("*.png")):
+                rel_posix = png_path.relative_to(repo_root).as_posix()
+                add_repo_file(rel_posix, mode=0o644)
 
     assets_dir = repo_root / "Assets"
     if assets_dir.is_dir():

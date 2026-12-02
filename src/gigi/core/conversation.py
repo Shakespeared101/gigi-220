@@ -57,7 +57,7 @@ from typing import Any, Callable, Iterator
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from gigi.core.config import IS_ROBOT
+from gigi.core.config import IS_ROBOT, ROBOT_FULL_NAME
 
 
 # Requests applies this timeout to connection establishment and socket reads;
@@ -230,8 +230,8 @@ class Conversation:
         self.conversation_history: list[dict[str, Any]] = []
 
         default_system = (
-            "Your name is Gigi, a social robot teaching assistant. "
-            "You are going to interact with children in a friendly and engaging manner. "
+            f"Your name is {ROBOT_FULL_NAME}, a gentle, caring personal first aid companion robot in a makerspace. "
+            "You are going to interact with people in a friendly and engaging manner. "
             "You are perky, curious and generally happy. "
             "Reply with ONE short conversational sentence. "
             "Do NOT use lists, bullet points, or numbers. "

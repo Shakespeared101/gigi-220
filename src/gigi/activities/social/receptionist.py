@@ -112,7 +112,6 @@ def main() -> None:
     # --- Robot initialization ---
     # wakeup=True enables the framework's startup look and positioning.
     gigi = Character(
-        character_name="fuzzy",
         wakeup=True,
         activity="Showcase Receptionist",
     )
@@ -169,7 +168,7 @@ def main() -> None:
         print("[Receptionist Mode] Playing initial welcome...")
         gigi.run_character(
             viseme_data={
-                'text': "Hello everyone! I am Gigi, and I will be your receptionist today.",
+                'text': f"Hello everyone! I am {config.ROBOT_FULL_NAME}, and I will be your receptionist today.",
                 'file': None,
             },
             movement_data='wave_hello',

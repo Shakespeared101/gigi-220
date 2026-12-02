@@ -647,7 +647,7 @@ function AppContent({
     if (typeof msg.calibrated === 'boolean') {
       setIsRobotCalibrated((prev) => {
         if (prev !== msg.calibrated) {
-          addLog(`Gigi motor calibration: ${msg.calibrated ? 'CALIBRATED 🟢' : 'UNCALIBRATED ⚠️'}`, msg.calibrated ? 'success' : 'error');
+          addLog(`Hiro motor calibration: ${msg.calibrated ? 'CALIBRATED 🟢' : 'UNCALIBRATED ⚠️'}`, msg.calibrated ? 'success' : 'error');
         }
         return msg.calibrated;
       });
@@ -699,7 +699,7 @@ function AppContent({
           ...msg.motors,
         }));
       }
-      addLog('Loaded motor calibration profile from Gigi.', 'success');
+      addLog('Loaded motor calibration profile from Hiro.', 'success');
     } else if (msg.status === 'calib_moved') {
       addLog(
         `Servo CH ${msg.channel}${msg.joint ? ` (${msg.joint})` : ''} → ${msg.pwm} PWM`,
@@ -787,7 +787,7 @@ function AppContent({
       Alert.alert(
         'Calibration Saved',
         msg.calibrated
-          ? 'Motor calibration saved to Gigi! Physical movement is now unlocked.'
+          ? 'Motor calibration saved to Hiro! Physical movement is now unlocked.'
           : 'Calibration file saved, but some required joints still have uncalibrated or template bounds (290..310). Please verify Neck, Torso, and Shoulders.'
       );
     } else if (msg.status === 'bin_poses') {
@@ -882,7 +882,7 @@ function AppContent({
       setScripts(combined);
       setIsLoadingScripts(false);
       addLog(
-        `Retrieved ${combined.length} activities (${coreList.length} core, ${planList.length} plans, ${interactionList.length} custom) from Gigi.`,
+        `Retrieved ${combined.length} activities (${coreList.length} core, ${planList.length} plans, ${interactionList.length} custom) from Hiro.`,
         'success'
       );
     } else if (msg.status === 'starting') {
@@ -910,14 +910,14 @@ function AppContent({
       if (msg.running) {
         setIsRunning(true);
         setRunningScriptInfo({ name: msg.name, type: msg.type, pid: msg.pid });
-        addLog(`Gigi status: active running "${msg.name}" (PID: ${msg.pid})`, 'info');
+        addLog(`Hiro status: active running "${msg.name}" (PID: ${msg.pid})`, 'info');
       } else {
         setIsRunning(false);
         setRunningScriptInfo(null);
         if (msg.ambient) {
-          addLog('Gigi status: idle in ambient alive mode (gaze & face active).', 'info');
+          addLog('Hiro status: idle in ambient alive mode (gaze & face active).', 'info');
         } else {
-          addLog('Gigi status: idle, ready to execute.', 'info');
+          addLog('Hiro status: idle, ready to execute.', 'info');
         }
       }
     } else if (msg.status === 'wifi_status') {
@@ -938,13 +938,13 @@ function AppContent({
           ip: msg.ip,
         });
         addLog(`Wi-Fi connected! SSID: ${msg.ssid}, IP: ${msg.ip}`, 'success');
-        Alert.alert('Wi-Fi Connected', `Gigi joined "${msg.ssid}" successfully!\nIP: ${msg.ip}\nSSH: ssh orangepi@${msg.ip}`);
+        Alert.alert('Wi-Fi Connected', `Hiro joined "${msg.ssid}" successfully!\nIP: ${msg.ip}\nSSH: ssh orangepi@${msg.ip}`);
       } else {
         addLog(`Wi-Fi connection failed: ${msg.message}`, 'error');
         Alert.alert('Connection Failed', msg.message || 'Failed to connect to Wi-Fi.');
       }
     } else if (msg.status === 'wifi_hotspot_starting') {
-      addLog(msg.message || 'Initializing Gigi local Wi-Fi router...', 'info');
+      addLog(msg.message || 'Initializing Hiro local Wi-Fi router...', 'info');
     } else if (msg.status === 'wifi_hotspot_result') {
       setIsTogglingHotspot(false);
       if (msg.success) {
@@ -959,18 +959,18 @@ function AppContent({
             hotspot_password: msg.password,
             ssh_command: msg.ssh_command,
           });
-          addLog(`Gigi Wi-Fi router active! SSID: ${msg.ssid}, IP: ${msg.ip || '10.42.0.1'}`, 'success');
+          addLog(`Hiro Wi-Fi router active! SSID: ${msg.ssid}, IP: ${msg.ip || '10.42.0.1'}`, 'success');
           Alert.alert(
-            'Gigi Wi-Fi Router Active',
-            `Connect to "${msg.ssid}" to access Gigi.\nPassword: ${msg.password || 'Not provided'}\nIP: ${msg.ip || '10.42.0.1'}\nSSH: ${msg.ssh_command || `ssh orangepi@${msg.ip || '10.42.0.1'}`}`
+            'Hiro Wi-Fi Router Active',
+            `Connect to "${msg.ssid}" to access Hiro.\nPassword: ${msg.password || 'Not provided'}\nIP: ${msg.ip || '10.42.0.1'}\nSSH: ${msg.ssh_command || `ssh orangepi@${msg.ip || '10.42.0.1'}`}`
           );
         } else {
           setWifiStatus((prev) => prev ? { ...prev, hotspot_active: false, hotspot_ssid: '', hotspot_password: '' } : null);
-          addLog(msg.message || 'Gigi Wi-Fi router stopped.', 'info');
+          addLog(msg.message || 'Hiro Wi-Fi router stopped.', 'info');
         }
       } else {
-        addLog(`Gigi Wi-Fi router error: ${msg.message || 'Failed to toggle Gigi Wi-Fi router.'}`, 'error');
-        Alert.alert('Hotspot Error', msg.message || 'Failed to toggle Gigi Wi-Fi router.');
+        addLog(`Hiro Wi-Fi router error: ${msg.message || 'Failed to toggle Hiro Wi-Fi router.'}`, 'error');
+        Alert.alert('Hotspot Error', msg.message || 'Failed to toggle Hiro Wi-Fi router.');
       }
     } else if (msg.status === 'bt_ssh_result') {
       setIsTogglingBtSsh(false);
@@ -1109,13 +1109,13 @@ function AppContent({
       }
     } else if (msg.status === 'sleeping') {
       setIsAmbientAlive(false);
-      addLog('Gigi is now sleeping and resting motors.', 'info');
+      addLog('Hiro is now sleeping and resting motors.', 'info');
     } else if (msg.status === 'awake') {
       setIsAmbientAlive(true);
-      addLog('Gigi is awake and alive!', 'success');
+      addLog('Hiro is awake and alive!', 'success');
     } else if (msg.status === 'identifying') {
       setIsAmbientAlive(true);
-      addLog(msg.message || 'Gigi is waving to identify itself!', 'success');
+      addLog(msg.message || 'Hiro is waving to identify itself!', 'success');
     } else if (msg.status === 'success' && msg.folder) {
       if (msg.folder.startsWith('custom_interaction_')) {
         setPlannedInteractionFolder(msg.folder);
@@ -1247,7 +1247,7 @@ function AppContent({
   const connectToGigi = async () => {
     setConnectionError(null);
     setConnectionStatus('connecting');
-    addLog(`Initiating ${connectionMode.toUpperCase()} link to Gigi...`, 'info');
+    addLog(`Initiating ${connectionMode.toUpperCase()} link to Hiro...`, 'info');
 
     if (connectionMode === 'serial') {
       try {
@@ -1340,7 +1340,7 @@ function AppContent({
 
         if (handshakeTimeoutRef.current) clearTimeout(handshakeTimeoutRef.current);
         handshakeTimeoutRef.current = setTimeout(() => {
-          addLog('Handshake timeout: No response from Gigi. Disconnecting...', 'error');
+          addLog('Handshake timeout: No response from Hiro. Disconnecting...', 'error');
           setConnectionError('Handshake timeout. Verify robot is on, bt_listener.py is running, and Bluetooth is connected.');
           disconnectFromGigi();
         }, isMac ? 9000 : 6000);
@@ -1404,7 +1404,7 @@ function AppContent({
           }, 800);
         } else {
           setConnectionStatus('disconnected');
-          setConnectionError('Connection refused by Gigi.');
+          setConnectionError('Connection refused by Hiro.');
           addLog('Bluetooth link failed.', 'error');
         }
       } catch (e: any) {
@@ -1448,7 +1448,7 @@ function AppContent({
     setBtSshStatus(null);
     setIsTogglingHotspot(false);
     setIsTogglingBtSsh(false);
-    addLog('Disconnected from Gigi.', 'info');
+    addLog('Disconnected from Hiro.', 'info');
   };
 
   const handlePing = () => {
@@ -1567,7 +1567,7 @@ function AppContent({
   const handleRunVoiceCalibrationWizard = () => {
     Alert.alert(
       'Voice Calibration Wizard',
-      'Run the voice-guided motor calibration script on Gigi? Gigi will speak instructions and listen through the microphone. Please ensure the robot has physical clearance.',
+      'Run the voice-guided motor calibration script on Hiro? Hiro will speak instructions and listen through the microphone. Please ensure the robot has physical clearance.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -1878,7 +1878,7 @@ function AppContent({
     addLog(`Synthesizing classroom activity: "${activityPrompt.substring(0, 40)}..."`, 'info');
 
     try {
-      const systemPrompt = `You are an expert pedagogy and robotics activity designer for "Gigi", a social educational robot.
+      const systemPrompt = `You are an expert pedagogy and robotics activity designer for "Hiro", a social educational robot.
 Generate a structured classroom activity plan based on the teacher's request.
 Return strictly valid JSON conforming to this structure:
 {
@@ -1894,7 +1894,7 @@ Return strictly valid JSON conforming to this structure:
       "step_type": "canned",
       "sub_steps": [
         {
-          "text": "Exact words Gigi should speak.",
+          "text": "Exact words Hiro should speak.",
           "facial": "[smile]",
           "movement": "[wave]",
           "image_filename": "",
@@ -1908,7 +1908,7 @@ Return strictly valid JSON conforming to this structure:
       "goal": "Interactive goal description",
       "suggested_topics": ["Topic 1", "Topic 2"],
       "closing_condition": "Explicit condition to advance",
-      "robot_script": "Initial words Gigi speaks.",
+      "robot_script": "Initial words Hiro speaks.",
       "image_filename": "",
       "image_prompt": "",
       "image_url": ""
@@ -1961,12 +1961,12 @@ Return strictly valid JSON conforming to this structure:
       return;
     }
     if (connectionStatus !== 'connected' || !activeConnection.current) {
-      Alert.alert('Disconnected', 'Please connect to Gigi before saving the plan.');
+      Alert.alert('Disconnected', 'Please connect to Hiro before saving the plan.');
       return;
     }
 
     setIsSavingPlan(true);
-    addLog(`Deploying plan: "${currentPlan.activity_title}" to Gigi...`, 'info');
+    addLog(`Deploying plan: "${currentPlan.activity_title}" to Hiro...`, 'info');
 
     try {
       const timestamp = new Date().toISOString().replace(/[-:T.]/g, '').substring(0, 14);
@@ -2013,7 +2013,7 @@ Return strictly valid JSON conforming to this structure:
 
   const runActivityPlan = () => {
     if (!plannedFolder) {
-      Alert.alert('Save Required', 'Please save the plan to Gigi before running.');
+      Alert.alert('Save Required', 'Please save the plan to Hiro before running.');
       return;
     }
     if (isRobotCalibrated === false) {
@@ -2040,7 +2040,7 @@ Return strictly valid JSON conforming to this structure:
     addLog(`Synthesizing custom interaction: "${interactionPrompt.substring(0, 40)}..."`, 'info');
 
     try {
-      const systemPrompt = `You are an expert conversational interaction designer for the Gigi humanoid robot.
+      const systemPrompt = `You are an expert conversational interaction designer for the Hiro humanoid robot.
 Conform strictly to JSON state machine specification:
 {
   "interaction_title": "String",
@@ -2104,12 +2104,12 @@ Conform strictly to JSON state machine specification:
       return;
     }
     if (connectionStatus !== 'connected' || !activeConnection.current) {
-      Alert.alert('Disconnected', 'Please connect to Gigi before saving.');
+      Alert.alert('Disconnected', 'Please connect to Hiro before saving.');
       return;
     }
 
     setIsSavingInteraction(true);
-    addLog(`Saving interaction: "${currentInteraction.interaction_title || 'Untitled'}" to Gigi...`, 'info');
+    addLog(`Saving interaction: "${currentInteraction.interaction_title || 'Untitled'}" to Hiro...`, 'info');
 
     try {
       const timestamp = new Date().toISOString().replace(/[-:T.]/g, '').substring(0, 14);
@@ -2140,7 +2140,7 @@ Conform strictly to JSON state machine specification:
       {/* HUD Bar */}
       <View style={styles.hudBar}>
         <View style={styles.hudTitleContainer}>
-          <Text style={styles.hudTitle}>🤖 Gigi Classroom Assistant</Text>
+          <Text style={styles.hudTitle}>🤖 Hiro First Aid Assistant</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
             <Text style={[styles.hudSubTitle, { marginTop: 0 }]}>Your Interactive Learning Portal</Text>
             {isAuthenticated ? (

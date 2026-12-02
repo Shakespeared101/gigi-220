@@ -169,7 +169,7 @@ def play_reading_fluency(
     print("====================================================")
 
     # Wakeup initializes the face and brings available movement hardware home.
-    gigi = Character(character_name="fuzzy", wakeup=True, activity="ReadingFluency")
+    gigi = Character(wakeup=True, activity="ReadingFluency")
 
     # --- Per-user persistence ---
 
@@ -362,7 +362,7 @@ def play_reading_fluency(
                 gigi.vision.run_vision()
                 time.sleep(1.0)
 
-            speak_and_log('Hello! My name is Gigi. I am your reading assistant today.', movement='wave_hello')
+            speak_and_log('Hello! My name is Hiro Hamada. I am your reading assistant today.', movement='wave_hello')
 
             # Ignore temporary cache identifiers and unresolved recognition
             # entries; only a recognized registered name is used for greeting.
