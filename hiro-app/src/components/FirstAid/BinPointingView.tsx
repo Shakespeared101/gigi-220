@@ -8,6 +8,8 @@ export interface BinPointingViewProps {
   isRobotCalibrated: boolean | null;
   binPoses: BinPoseMap | null;
   binBusy: string | null;
+  /** Last bin command error, or a note that the robot never replied. */
+  binError?: string | null;
   onFetchBins: () => void;
   onPreviewPose: (bin: BinId, pose: BinPose) => void;
   onSavePose: (bin: BinId, pose: BinPose) => void;
@@ -53,6 +55,7 @@ export const BinPointingView: React.FC<BinPointingViewProps> = ({
   isRobotCalibrated,
   binPoses,
   binBusy,
+  binError = null,
   onFetchBins,
   onPreviewPose,
   onSavePose,
@@ -186,7 +189,12 @@ export const BinPointingView: React.FC<BinPointingViewProps> = ({
               : 'Loading bin poses from Hiro…'}
           </Text>
           {binBusy ? <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>⏳ {binBusy}</Text> : null}
-          {!binPoses ? (
+          {binError ? (
+            <Text accessibilityRole="alert" style={{ fontSize: 12, fontWeight: '700', color: '#B91C1C', marginTop: 6, lineHeight: 17 }}>
+              ⚠️ {binError}
+            </Text>
+          ) : null}
+          {!binPoses && !binError ? (
             <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
               No reply? The robot may be running older software without bin pointing. Sync the latest gigi-220 code to it.
             </Text>

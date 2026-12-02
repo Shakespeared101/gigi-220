@@ -552,6 +552,10 @@ function AppContent({
   // Hiro supply-bin pointing poses (bin_* daemon commands)
   const [binPoses, setBinPoses] = useState<BinPoseMap | null>(null);
   const [binBusy, setBinBusy] = useState<string | null>(null);
+  // Shown in the Bin Pointing tab when the robot rejects or ignores a bin_* command.
+  const [binError, setBinError] = useState<string | null>(null);
+  const binPendingRef = useRef<string | null>(null);
+  const binReplyTimerRef = useRef<any>(null);
   const [isTestingGesture, setIsTestingGesture] = useState<boolean>(false);
   const [activeGestureName, setActiveGestureName] = useState<string | null>(null);
   const [isScanningChannels, setIsScanningChannels] = useState<boolean>(false);
@@ -657,6 +661,12 @@ function AppContent({
       if (msg.bt_ssh.shell_prompt) {
         setBtShellPrompt(msg.bt_ssh.shell_prompt);
       }
+    }
+
+    // Any bin_* reply means the robot understood the last bin command.
+    if (typeof msg.status === 'string' && msg.status.startsWith('bin_')) {
+      clearBinPending();
+      setBinError(null);
     }
 
     if (msg.status === 'ready') {
@@ -1119,6 +1129,10 @@ function AppContent({
         Alert.alert('Success', `Plan saved successfully on robot as:\n${msg.folder}`);
       }
     } else if (msg.status === 'error') {
+      if (binPendingRef.current) {
+        setBinError(describeBinError(binPendingRef.current, msg.message || msg.error || 'Unknown error'));
+        clearBinPending();
+      }
       setBinBusy(null);
       setIsScanningChannels(false);
       setScanProgressChannel(null);
@@ -1425,6 +1439,8 @@ function AppContent({
     setMotorCalibration(null);
     setBinPoses(null);
     setBinBusy(null);
+    setBinError(null);
+    clearBinPending();
     setCalibrationStatusInfo(null);
     setIsSavingCalibration(false);
     setIsTestingGesture(false);
@@ -1480,30 +1496,72 @@ function AppContent({
     sendJsonCommand({ command: 'calib_save', motors });
   };
 
+  // The first bin move also homes the robot, so allow a few seconds before calling it silent.
+  const BIN_REPLY_TIMEOUT_MS = 8000;
+
+  function clearBinPending() {
+    binPendingRef.current = null;
+    if (binReplyTimerRef.current) {
+      clearTimeout(binReplyTimerRef.current);
+      binReplyTimerRef.current = null;
+    }
+  }
+
+  function describeBinError(command: string, message: string) {
+    if (/unknown command/i.test(message)) {
+      return (
+        `Hiro's robot software doesn't know "${command}". The robot is running older code without bin pointing. ` +
+        "Copy this repo's src/ to the robot (~/Code/gigi/src), restart gigi-bluetooth.service, then reconnect."
+      );
+    }
+    return `${command} failed: ${message}`;
+  }
+
+  const sendBinCommand = (obj: { command: string; [key: string]: any }) => {
+    setBinError(null);
+    binPendingRef.current = obj.command;
+    if (binReplyTimerRef.current) {
+      clearTimeout(binReplyTimerRef.current);
+    }
+    binReplyTimerRef.current = setTimeout(() => {
+      const command = binPendingRef.current;
+      binReplyTimerRef.current = null;
+      if (!command) return;
+      binPendingRef.current = null;
+      setBinBusy(null);
+      const text =
+        `Hiro didn't answer "${command}" within ${BIN_REPLY_TIMEOUT_MS / 1000} s. ` +
+        "The robot is probably running older software without bin pointing. Copy this repo's src/ to the robot (~/Code/gigi/src) and restart gigi-bluetooth.service.";
+      setBinError(text);
+      addLog(text, 'error');
+    }, BIN_REPLY_TIMEOUT_MS);
+    sendJsonCommand(obj);
+  };
+
   const handleFetchBins = () => {
-    sendJsonCommand({ command: 'bin_get' });
+    sendBinCommand({ command: 'bin_get' });
   };
 
   const handlePreviewBinPose = (bin: BinId, pose: BinPose) => {
-    sendJsonCommand({ command: 'bin_move', bin, pose });
+    sendBinCommand({ command: 'bin_move', bin, pose });
   };
 
   const handleSaveBinPose = (bin: BinId, pose: BinPose) => {
     setBinBusy(`Saving pose for ${binPoses?.[bin]?.supply ?? bin}…`);
-    sendJsonCommand({ command: 'bin_save', bin, pose });
+    sendBinCommand({ command: 'bin_save', bin, pose });
   };
 
   const handlePointAtBin = (bin: BinId) => {
     setBinBusy(`Pointing at ${binPoses?.[bin]?.supply ?? bin}…`);
-    sendJsonCommand({ command: 'bin_point', bin, hold: 2 });
+    sendBinCommand({ command: 'bin_point', bin, hold: 2 });
   };
 
   const handleHomeArms = () => {
-    sendJsonCommand({ command: 'bin_home' });
+    sendBinCommand({ command: 'bin_home' });
   };
 
   const handleReleaseBinMotors = () => {
-    sendJsonCommand({ command: 'bin_release' });
+    sendBinCommand({ command: 'bin_release' });
   };
 
   const handleRunVoiceCalibrationWizard = () => {
@@ -2386,6 +2444,7 @@ Conform strictly to JSON state machine specification:
           isRobotCalibrated={isRobotCalibrated}
           binPoses={binPoses}
           binBusy={binBusy}
+          binError={binError}
           onFetchBins={handleFetchBins}
           onPreviewPose={handlePreviewBinPose}
           onSavePose={handleSaveBinPose}

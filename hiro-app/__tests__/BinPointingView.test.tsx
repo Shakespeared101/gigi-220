@@ -103,3 +103,10 @@ test('does not move the robot while motors are uncalibrated', async () => {
   const jog = tree.root.find((n) => n.props.accessibilityLabel === 'Left shoulder plus 0.1' && typeof n.props.onPress === 'function');
   expect(jog.props.disabled).toBe(true);
 });
+
+test('shows the robot error in the tab so failed moves are not silent', async () => {
+  const tree = await render(makeProps({ binError: 'Hiro\'s robot software doesn\'t know "bin_move".' }));
+  const json = JSON.stringify(tree.toJSON());
+  expect(json).toContain('doesn\'t know');
+  expect(json).not.toContain('No reply?');
+});
