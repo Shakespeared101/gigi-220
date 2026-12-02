@@ -61,7 +61,7 @@ from gigi.hardware.identity import (
     is_first_bt_connection_done,
 )
 
-ANNOUNCE_BT_ID_ON_WAKEUP: bool = True
+ANNOUNCE_BT_ID_ON_WAKEUP: bool = False
 
 
 # --- Activity entry point and lifecycle ---
