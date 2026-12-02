@@ -34,6 +34,9 @@ jobs:
 
       - run: npm ci
 
+      # config.local.ts is gitignored; tests import it, so create the placeholder first.
+      - run: npm run ensure-config
+
       - run: npm test
 
       # build-web copies config.example.ts to config.local.ts when it is missing,
