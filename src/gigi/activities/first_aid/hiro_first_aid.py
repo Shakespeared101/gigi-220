@@ -59,7 +59,7 @@ def main() -> None:
     print("====================================================")
 
     calibrated = is_motor_calibrated()
-    gigi = Character(character_name="fuzzy", wakeup=calibrated, activity="Hiro First Aid")
+    gigi = Character(wakeup=calibrated, activity="Hiro First Aid")
     gigi.disable_face_tracking = True
     if gigi.face:
         gigi.face.overlay_text = None

@@ -124,7 +124,7 @@ def cmd_web(args):
 def cmd_demo(args):
     """Run a greeting and movement demonstration.
 
-    Lazily imports the robot class, initializes the ``fuzzy`` character with
+    Lazily imports the robot class, initializes the default face character with
     wakeup enabled and activity ``"Demo"``, and requests a greeting with the
     ``wave_hello`` movement. This handler does not explicitly set an exit code;
     exceptions or exits from the robot operations propagate to the caller.
@@ -138,7 +138,7 @@ def cmd_demo(args):
     """
     print("Running Gigi Capabilities Demo...")
     from gigi.core.robot import GigiRobot
-    robot = GigiRobot(character_name="fuzzy", wakeup=True, activity="Demo")
+    robot = GigiRobot(wakeup=True, activity="Demo")
     robot.run_character(
         viseme_data={"text": "Hello! I am Gigi the social robot.", "file": None},
         movement_data="wave_hello",

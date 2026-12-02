@@ -2,7 +2,7 @@
 
 This verification script exercises the robot framework through
 ``GigiRobot.follow_face`` rather than implementing tracking or motor control
-itself. It initializes the ``fuzzy`` character with motor wake-up enabled,
+itself. It initializes the default face character with motor wake-up enabled,
 checks that vision and movement modules are available, and runs face tracking
 for a requested timeout of 30 seconds.
 
@@ -38,7 +38,7 @@ from gigi.core.robot import GigiRobot as Character
 # --- Interactive Verification ---
 
 def test_follow_face() -> None:
-    """Verify face tracking and torso centering with the fuzzy character.
+    """Verify face tracking and torso centering with the default face character.
 
     Initialize the character with ``wakeup=True`` and the
     ``FollowFaceTest`` activity, then require both vision and movement
@@ -77,7 +77,6 @@ def test_follow_face() -> None:
     # Construction selects the character and wakes its motors. If it fails,
     # no fully initialized character is available to clean up here.
     gigi: Character = Character(
-        character_name="fuzzy",
         wakeup=True,
         activity="FollowFaceTest",
     )

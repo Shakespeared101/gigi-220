@@ -55,7 +55,7 @@ import os
 from PIL import Image
 import math
 from gigi.expression.face_definitions import *
-from gigi.core.config import IS_ROBOT, ASSETS_DIR
+from gigi.core.config import IS_ROBOT, ASSETS_DIR, DEFAULT_CHARACTER
 import typing as t
 
 # --- Backend selection and platform dependencies ---
@@ -128,7 +128,7 @@ class Face:
 
     def __init__(
         self,
-        character: str = "fuzzy",
+        character: str = DEFAULT_CHARACTER,
         full_screen: bool = True,
         activity: str | None = None,
     ) -> None:
@@ -149,6 +149,10 @@ class Face:
         """
         print("Initiliazing face ...")
         self.IMAGE_OPTION = IMAGE_OPTION
+        if character not in characters:
+            # A typo in GIGI_CHARACTER should not leave the robot faceless.
+            print(f"[Face] Unknown character {character!r}; using 'fuzzy'")
+            character = "fuzzy"
         self.character = characters[character]
         self.show_face = True
         self.face_running = True

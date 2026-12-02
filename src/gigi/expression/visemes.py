@@ -46,6 +46,7 @@ import threading
 import re
 from typing import Optional, Dict, Any, List
 
+from gigi.core.config import DEFAULT_CHARACTER
 from gigi.expression.face_display import Face
 from gigi.expression.speech import Speech
 
@@ -78,7 +79,7 @@ class Viseme:
 
     # --- Initialization ---
 
-    def __init__(self, face: Optional[Face] = None, speech: Optional[Speech] = None, character_name: str = "fuzzy"):
+    def __init__(self, face: Optional[Face] = None, speech: Optional[Speech] = None, character_name: str = DEFAULT_CHARACTER):
         """Initialize the engine with injected or default components.
 
         Args:

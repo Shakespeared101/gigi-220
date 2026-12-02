@@ -49,6 +49,7 @@ compatible camera, microphone, audio output, display, and motor hardware.
 """
 
 from gigi.core.config import (
+    DEFAULT_CHARACTER,
     IS_ROBOT,
     HAS_FACE,
     HAS_SPEECH,
@@ -149,7 +150,7 @@ class Character:
 
     def __init__(
         self,
-        character_name: str = "fuzzy",
+        character_name: str = DEFAULT_CHARACTER,
         child: bool = False,
         gender: str = 'female',
         full_screen: bool = True,

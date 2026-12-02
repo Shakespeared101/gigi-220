@@ -101,6 +101,27 @@ CHARACTERS: Dict[str, Dict[str, Any]] = {
             "Nose": [("idle", [1])],
         },
     },
+    # Hiro: white face, two black eyes joined by a line, no nose or mouth.
+    # Frames are drawn by tools/generate_hiro_face.py and follow fuzzy's
+    # numbering so BASIC_SEQUENCES and visemes work unchanged. The eyes sit
+    # mid-screen, so the Eyes region is taller than the other characters'.
+    "hiro": {
+        "name": "hiro",
+        "base_image_name": "hiro face.",
+        "part_slices": {"Eyes": [0, 0.8], "Nose": [0.8, 0.9], "Mouth": [0.9, 1]},
+        "part_sequence": {
+            "Eyes": [
+                ("idle", [1]),
+                ("blink", list(range(1, 8))),
+                ("look_right", [10, 11]),
+                ("look_left", [12, 13]),
+                ("look_down", [15]),
+                ("look_up", [14]),
+            ],
+            "Mouth": [("idle", [1]), ("talk", list(range(1, 5))), ("smile", [8, 9])],
+            "Nose": [("idle", [1])],
+        },
+    },
     "tutti": {
         "name": "tutti",
         "base_image_name": "tutti face.00",

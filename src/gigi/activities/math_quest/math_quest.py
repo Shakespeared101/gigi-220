@@ -355,7 +355,7 @@ def play_math_quest(gigi_instance: Character | None = None) -> None:
     protected by the headless ``HAS_FACE`` capability guard.
 
     Args:
-        gigi_instance: Existing robot to use, or ``None`` to construct a fuzzy
+        gigi_instance: Existing robot to use, or ``None`` to construct a default
             character with wakeup enabled and the MathQuest configuration.
             Injected robots undergo the same shutdown and hardware release as
             robots constructed here.
@@ -380,7 +380,7 @@ def play_math_quest(gigi_instance: Character | None = None) -> None:
     if gigi_instance is not None:
         gigi = gigi_instance
     else:
-        gigi = Character(character_name="fuzzy", wakeup=True, activity="MathQuest")
+        gigi = Character(wakeup=True, activity="MathQuest")
 
     try:
         # BUG-261009-04: an absent or disabled face must never trigger rendering
