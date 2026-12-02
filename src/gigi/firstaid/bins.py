@@ -164,6 +164,10 @@ def save_bin_pose(
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4)
+            # mkstemp creates the file 0600, and the daemon runs as root, so
+            # without this the poses are unreadable by the orangepi user.
+            os.fchmod(f.fileno(), 0o644)
+            _match_owner(f.fileno(), path.parent)
         os.replace(tmp, path)
     except Exception:
         if os.path.exists(tmp):
@@ -171,6 +175,17 @@ def save_bin_pose(
         raise
     logger.info(f"Saved pointing pose for {bin_id} to {path}")
     return data
+
+
+def _match_owner(fd: int, directory: Path) -> None:
+    """Gives the file the owner of its directory (only possible when running as root)."""
+    if not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return
+    try:
+        st = os.stat(directory)
+        os.fchown(fd, st.st_uid, st.st_gid)
+    except OSError as e:
+        logger.warning(f"Could not set owner of bin poses file: {e}")
 
 
 def _normalize_name(text: str) -> str:
