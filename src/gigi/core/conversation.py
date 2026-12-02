@@ -230,7 +230,7 @@ class Conversation:
         self.conversation_history: list[dict[str, Any]] = []
 
         default_system = (
-            f"Your name is {ROBOT_FULL_NAME}, a friendly first aid robot in a makerspace. "
+            f"Your name is {ROBOT_FULL_NAME}, a gentle, caring personal first aid companion robot in a makerspace. "
             "You are going to interact with people in a friendly and engaging manner. "
             "You are perky, curious and generally happy. "
             "Reply with ONE short conversational sentence. "

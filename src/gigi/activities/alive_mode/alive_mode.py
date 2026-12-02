@@ -181,7 +181,7 @@ def main() -> None:
             )
         else:
             greeting_text = (
-                f"Hello everyone! I'm {ROBOT_FULL_NAME}, your first aid robot. "
+                f"Hello. I am {ROBOT_FULL_NAME}, your personal first aid companion. "
                 "It is wonderful to meet you today!"
             )
 

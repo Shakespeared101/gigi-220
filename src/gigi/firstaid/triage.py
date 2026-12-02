@@ -532,6 +532,66 @@ def classify_reply(text: Optional[str]) -> Optional[str]:
     return min(hits)[1] if hits else None
 
 
+_PAIN_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+# Speech-to-text often hears a lone number as a homophone.
+_PAIN_HOMOPHONES = {"to": 2, "too": 2, "for": 4, "ate": 8, "won": 1}
+HIGH_PAIN = 8
+
+
+def parse_pain(text: Optional[str]) -> Optional[int]:
+    """Reads a 0–10 pain rating such as "seven", "a 7", or "7 out of 10"."""
+    norm = normalize(text)
+    if not norm:
+        return None
+    if norm in _PAIN_HOMOPHONES:
+        return _PAIN_HOMOPHONES[norm]
+    for word in norm.split():
+        if word.isdigit():
+            value = int(word)
+            return value if value <= 10 else None
+        if word in _PAIN_WORDS:
+            return _PAIN_WORDS[word]
+    return None
+
+
+_SATISFIED = (
+    r"(?:i am |i'?m |im )?satisfied|yes|yeah|yep|yup|sure|i'?m (?:good|fine|ok(?:ay)?)"
+    r"|good|fine|great|better|thanks|thank you|that'?s (?:all|it)|all good|done|ok(?:ay)?"
+)
+_NOT_SATISFIED = (
+    r"not (?:really |very |quite )?(?:satisfied|happy|good|fine|okay|ok|great|better)"
+    r"|unsatisfied|dissatisfied|not really|no|nope|nah|still hurts?|it hurts|worse"
+)
+
+
+def classify_satisfaction(text: Optional[str]) -> Optional[str]:
+    """Answer to "Are you satisfied with your care?": "repeat",
+    "satisfied", "not_satisfied", or None."""
+    norm = normalize(text)
+    if not norm:
+        return None
+    if _rx(_REPEAT).search(norm):
+        return "repeat"
+    # The earliest answer wins: "not satisfied" starts before "satisfied".
+    hits = []
+    for label, pattern in (("not_satisfied", _NOT_SATISFIED), ("satisfied", _SATISFIED)):
+        m = _rx(pattern).search(norm)
+        if m:
+            hits.append((m.start(), label))
+    return min(hits)[1] if hits else None
+
+
+def said_ow(text: Optional[str]) -> Optional[str]:
+    """Returns "ow" or "ouch" if the person said it (Hiro's cue to introduce itself)."""
+    m = _rx(r"ow+|ouch").search(normalize(text))
+    if not m:
+        return None
+    return "ouch" if m.group(0) == "ouch" else "ow"
+
+
 LLM_SYSTEM_PROMPT = (
     "You sort injury descriptions for a first-aid robot. "
     "Reply with exactly one word: cut, scrape, burn, bump, or unknown."

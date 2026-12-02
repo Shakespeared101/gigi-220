@@ -1914,7 +1914,7 @@ class Character:
         """
         if self.viseme and self.conversation:
             agent_text = "What do you want to talk about"
-            system_prompt = f"Your name is {ROBOT_FULL_NAME}, a friendly first aid robot in a makerspace. You are going to interact with people in a friendly and engaging manner. You are perky, curious and generally happy. Reply with ONE short conversational sentence. Do NOT use lists, bullet points, or numbers. Do NOT give multiple ideas or explanations. Speak naturally as if talking out loud. Stop immediately after the first sentence."
+            system_prompt = f"Your name is {ROBOT_FULL_NAME}, a gentle, caring personal first aid companion robot in a makerspace. You are going to interact with people in a friendly and engaging manner. You are perky, curious and generally happy. Reply with ONE short conversational sentence. Do NOT use lists, bullet points, or numbers. Do NOT give multiple ideas or explanations. Speak naturally as if talking out loud. Stop immediately after the first sentence."
             for i in range(2):
                 print("Agent: ", agent_text)
                 self.viseme.run_viseme(text=agent_text)
