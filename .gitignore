@@ -250,3 +250,6 @@ backups/
 # Hiro: robot-local bin pointing poses (depend on where the bins sit around each robot)
 hiroBinPoses.json
 .hiroBinPoses.*.tmp
+hiroSettings.json
+Resources/piper/*.onnx
+Resources/piper/*.onnx.json

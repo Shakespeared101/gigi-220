@@ -324,6 +324,23 @@ MULTI = False
 
 # --- Speech service ----------------------------------------------------------
 
+def _configured_voice_style() -> str:
+    """Hiro uses the Baymax voice unless its settings (or GIGI_VOICE) say "classic"."""
+    env = os.environ.get("GIGI_VOICE")
+    if env:
+        return env
+    from gigi.core.config import DEFAULT_CHARACTER
+
+    if DEFAULT_CHARACTER != "hiro":
+        return "classic"
+    try:
+        from gigi.firstaid.care import load_settings
+
+        return load_settings().get("voice", "baymax")
+    except Exception:
+        return "baymax"
+
+
 class Speech:
     """Manage TTS models, activity-specific recordings, and audio playback.
 
@@ -408,6 +425,9 @@ class Speech:
         """
         self.activity = activity
         self.verbose = verbose
+        # Hiro's Baymax-style voice (gigi.expression.hiro_voice), or None for
+        # the classic voice. Set with set_voice().
+        self.hiro_voice: Any = None
         self.child = child
         self.gender = gender
         self.lanugage_speakers = lanugage_speakers
@@ -478,6 +498,9 @@ class Speech:
                 self.speaker = lang_entry
             self.wav_sr = lanugage_speakers[self.languages[0]][2]
 
+            if self.languages[0] == "en":
+                self.set_voice(_configured_voice_style())
+
         else:
             if MULTI:
                 if torch is not None and hasattr(torch, 'hub'):
@@ -521,6 +544,31 @@ class Speech:
                         "per-language Silero model loading. Speech synthesis "
                         "requires loaded models."
                     )
+
+    def set_voice(self, style: str | None) -> bool:
+        """Selects "baymax" (Hiro's calm Piper voice) or "classic".
+
+        Returns True if the Baymax voice is active afterwards. Falls back to
+        the classic voice when Piper or its model isn't installed. Recordings
+        are cached per voice, so switching never replays the other voice.
+        """
+        if style == "baymax":
+            if self.hiro_voice is None:
+                from gigi.expression.hiro_voice import load_voice
+
+                self.hiro_voice = load_voice()
+        else:
+            self.hiro_voice = None
+        self.audio_objects = {}
+        label = f"Baymax ({self.hiro_voice.name})" if self.hiro_voice else "classic"
+        print(f"[Speech] Voice: {label}")
+        return self.hiro_voice is not None
+
+    def _cache_key(self, text: str | None) -> str | None:
+        """The recording-index key for ``text`` in the current voice."""
+        if text is None or self.hiro_voice is None:
+            return text
+        return f"{text} [{self.hiro_voice.tag}]"
 
     def _init_pygame_mixer(self) -> None:
         """Initialize pygame using HDMI/DP SPDIF-compatible configurations.
@@ -730,7 +778,7 @@ class Speech:
     # --- TTS synthesis and file preparation ----------------------------------
 
     def generate_speech_text(
-        self, text: str | None = None, file: str | None = None
+        self, text: str | None = None, file: str | None = None, key: str | None = None
     ) -> str:
         """Synthesize text, write its WAV, and cache playback data and envelope.
 
@@ -760,8 +808,12 @@ class Speech:
             speaker rate before writing.
         """
         print("Generating speech ... ", text)
+        key = key if key is not None else self._cache_key(text)
+        source_sr = self.wav_sr
 
-        if len(self.languages) == 1:
+        if self.hiro_voice is not None:
+            wav, source_sr = self.hiro_voice.synthesize(text)
+        elif len(self.languages) == 1:
             if TTS_MODEL == "nix":
                 c, c_length, _ = self.model.tokenizer([text])
                 wav = self.model.vocalize(c, c_length)[0, 0].astype(np.float32)
@@ -806,8 +858,8 @@ class Speech:
         if self.keep_record:
             audio_file = self.activity_speech_path + generate_random_filename(extension="wav")
             self.recorded_audio[self.activity] = {
-                k: v for k, v in self.recorded_audio[self.activity].items() if v != text}
-            self.recorded_audio[self.activity][audio_file] = text
+                k: v for k, v in self.recorded_audio[self.activity].items() if v != key}
+            self.recorded_audio[self.activity][audio_file] = key
             self.save_recorded_audio()
         else:
             audio_file = "../temp/output.wav"
@@ -816,9 +868,9 @@ class Speech:
 
         if SOUND_OPTION == "sounddevice":
             play_data = stereo_audio[:, 0] if stereo_audio.ndim > 1 else stereo_audio
-            if self.wav_sr != self.speaker_sample_rate:
+            if source_sr != self.speaker_sample_rate:
                 play_data = resample_linear(
-                    play_data, orig_sr=self.wav_sr, target_sr=self.speaker_sample_rate)
+                    play_data, orig_sr=source_sr, target_sr=self.speaker_sample_rate)
             self.save_audio_file(audio_file, play_data)
             envelope = self.get_envelope(audio_file, y=wav, sr=self.speaker_sample_rate)
             if self.keep_record:
@@ -832,10 +884,10 @@ class Speech:
         elif SOUND_OPTION == "pygame":
             # Use the actual mixer rate to avoid speed/pitch changes on load.
             play_data = stereo_audio
-            if self.wav_sr != self.speaker_sample_rate:
+            if source_sr != self.speaker_sample_rate:
                 mono = stereo_audio[:, 0] if stereo_audio.ndim > 1 else stereo_audio
                 resampled = resample_linear(
-                    mono, orig_sr=self.wav_sr, target_sr=self.speaker_sample_rate)
+                    mono, orig_sr=source_sr, target_sr=self.speaker_sample_rate)
                 play_data = np.column_stack((resampled, resampled))
 
             sf.write(file=audio_file, data=play_data, samplerate=self.speaker_sample_rate,
@@ -950,12 +1002,13 @@ class Speech:
             A corrupt sounddevice text recording is removed and regenerated.
         """
         text = spoken_form(text)
+        key = self._cache_key(text)
         env_file = None
         found = False
 
         activity_records = self.recorded_audio.get(self.activity, {})
         if text is not None:
-            pre_audio_file = [k for k, v in activity_records.items() if v == text]
+            pre_audio_file = [k for k, v in activity_records.items() if v == key]
             if pre_audio_file:
                 candidate = pre_audio_file[0]
                 if os.path.exists(candidate):
@@ -975,7 +1028,7 @@ class Speech:
 
         if text is not None:
             if file is None:
-                audio_file = self.generate_speech_text(text=text)
+                audio_file = self.generate_speech_text(text=text, key=key)
             else:
                 audio_file = file
                 if SOUND_OPTION == "pygame":
@@ -1037,7 +1090,7 @@ class Speech:
                             "envelope": envelope,
                         }
                     else:
-                        audio_file = self.generate_speech_text(text=text)
+                        audio_file = self.generate_speech_text(text=text, key=key)
 
         elif file is not None:
             if not found:
