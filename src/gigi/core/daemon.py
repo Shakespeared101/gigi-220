@@ -1780,15 +1780,20 @@ class BinPointingSession:
     Drives Hiro's arms directly from the daemon while bin pointing poses are
     being calibrated or tested (bin_* commands).
 
-    Ambient alive mode is paused while the session owns the servos and is
-    resumed on bin_release. Foreground activities are never interrupted: the
-    session refuses to move while one is running.
+    Ambient alive mode keeps running so Hiro's face stays on screen: after
+    its startup it only animates the face and never drives the motors (the
+    calib_* commands rely on the same thing). Automatic ambient restarts are
+    paused while the session owns the servos, so a restarting alive mode can't
+    home the arms mid-calibration, and resumed on bin_release. Foreground
+    activities are never interrupted: the session refuses to move while one
+    is running.
     """
 
     def __init__(self):
         self.movement = None
         self.lock = threading.Lock()
         self.paused_ambient = False
+        self.was_paused = False
         # One worker drains a FIFO queue so moves run in the order they were sent
         # (rapid jogs must end on the latest pose; "point at all" keeps bin order).
         self.queue = queue.Queue()
@@ -1813,8 +1818,12 @@ class BinPointingSession:
                 "error": "busy",
                 "message": f"Stop the running activity '{status['name']}' before calibrating bin pointing.",
             }
-        if status.get("ambient"):
-            execution_manager.stop_current()  # pauses ambient mode
+        if not self.paused_ambient:
+            # Leave a running alive mode alone (it draws the face); only stop
+            # new ambient starts until bin_release.
+            with execution_manager.lock:
+                self.was_paused = execution_manager.paused
+                execution_manager.paused = True
             self.paused_ambient = True
 
         if self.movement is None:
@@ -1858,10 +1867,11 @@ class BinPointingSession:
                 except Exception as e:
                     print(f"[Daemon] Error releasing bin pointing motors: {e}")
                 self.movement = None
-            resume = self.paused_ambient
+            resume = self.paused_ambient and not self.was_paused
             self.paused_ambient = False
         if resume:
             execution_manager.paused = False
+            # No-op if alive mode is still running; restarts it if it wasn't.
             execution_manager.start_ambient(greeting=False)
         return resume
 
