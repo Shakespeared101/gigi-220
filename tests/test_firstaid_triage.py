@@ -8,8 +8,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 from gigi.firstaid import triage as t  # noqa: E402
 from gigi.firstaid.dialogue import (  # noqa: E402
-    ASK_PROMPTS, FOLLOW_UP, GOODBYE, HIGH_PAIN_REPLY, HIGH_PAIN_STEP, NOT_SATISFIED,
-    NOT_UNDERSTOOD, OW_PROMPT, PAIN_QUESTION, FirstAidDialogue,
+    ADVICE_CONFIRM, ASK_PROMPTS, FOLLOW_UP, GOODBYE, HIGH_PAIN_REPLY, HIGH_PAIN_STEP,
+    NOT_SATISFIED, NOT_UNDERSTOOD, OW_PROMPT, PAIN_QUESTION, STEP_CONFIRM,
+    STEP_CONFIRM_FIRST, STEP_HELP, STEP_MOVE_ON, STEP_NO_ANSWER, STEP_SKIPPED,
+    STEP_STILL_HERE, STEP_TAKE_TIME, STEPS_AGAIN, FirstAidDialogue,
 )
 from gigi.firstaid.triage import ESCALATION_MESSAGE  # noqa: E402
 
@@ -254,11 +256,19 @@ class FakeRobot:
     def rest(self):
         self.rests += 1
 
-    def dialogue(self, llm=None):
+    def dialogue(self, llm=None, confirm_steps=False):
+        # The older flow tests read the steps straight through; StepCheckTests
+        # cover asking after each step (the default on the robot).
+        self.events = []
         return FirstAidDialogue(
             say=self.say, listen=self.listen, point=self.point, rest=self.rest,
             find_bin=BINS.get, llm=llm, log=lambda m: None, sleep=lambda s: None,
+            confirm_steps=confirm_steps,
+            on_event=lambda kind, data: self.events.append((kind, data)),
         )
+
+    def steps_said(self):
+        return [s for s in self.said if s.startswith("Step ")]
 
 
 class DialogueTests(unittest.TestCase):
@@ -388,6 +398,127 @@ class DialogueTests(unittest.TestCase):
         d.standby()
         self.assertIn("I can't find the wipes bin. Please ask a staff member.", robot.said)
         self.assertEqual(robot.pointed, ["left_3"])
+
+
+class StepReplyTests(unittest.TestCase):
+    def test_classify_step_reply(self):
+        cases = {
+            "done": "done", "yes I did it": "done", "okay": "done", "finished": "done",
+            "next": "done", "not yet": "not_yet", "not done": "not_yet", "no": "not_yet",
+            "give me a minute": "not_yet", "hold on": "not_yet", "repeat that": "repeat",
+            "what was the step": "repeat", "skip it": "skip", "I don't have any wipes": "help",
+            "no I can't find the gauze": "help", "how do I do that": "help", "um": None, "": None,
+        }
+        for text, label in cases.items():
+            self.assertEqual(t.classify_step_reply(text), label, text)
+
+    def test_step_minutes(self):
+        self.assertEqual(t.step_minutes(t.GUIDES["burn"].steps[0]), 20)
+        self.assertEqual(t.step_minutes(t.GUIDES["nosebleed"].steps[1]), 10)
+        self.assertEqual(t.step_minutes(t.GUIDES["cut"].steps[0]), 0)
+        # A duration inside an "If ..." condition isn't time to wait.
+        self.assertEqual(t.step_minutes(t.GUIDES["nosebleed"].steps[3]), 0)
+
+    def test_advice_steps(self):
+        self.assertTrue(t.is_advice_step(t.GUIDES["burn"].steps[3]))  # Don't pop any blisters
+        self.assertTrue(t.is_advice_step(t.GUIDES["bump"].steps[3]))  # If it looks bent ... get help
+        self.assertFalse(t.is_advice_step(t.GUIDES["bump"].steps[0]))  # If it's an instant ice pack, squeeze it
+        self.assertFalse(t.is_advice_step(t.GUIDES["cut"].steps[0]))
+
+
+class StepCheckTests(unittest.TestCase):
+    """Hiro asks after each step whether it was done before going on."""
+
+    CUT = ["Hiro I cut my finger", "two"]  # three action steps follow
+
+    def run_flow(self, answers, **kw):
+        robot = FakeRobot(answers=answers)
+        d = robot.dialogue(confirm_steps=True)
+        for key, value in kw.items():
+            setattr(d, key, value)
+        d.standby()
+        return robot
+
+    def test_waits_for_each_step(self):
+        robot = self.run_flow(self.CUT + ["done", "done", "yes", "yes"])
+        said = robot.said
+        steps = robot.steps_said()
+        self.assertEqual(len(steps), 3)
+        # The first question teaches the words; later ones are short.
+        self.assertEqual(said[said.index(steps[0]) + 1], STEP_CONFIRM_FIRST)
+        self.assertEqual(said[said.index(steps[1]) + 1], STEP_CONFIRM)
+        # No step is read before the previous one is confirmed.
+        self.assertLess(said.index("Good."), said.index(steps[1]))
+        self.assertEqual(said[-2:], [FOLLOW_UP, GOODBYE])
+        outcomes = [e["outcome"] for kind, e in robot.events if kind == "step" and e["outcome"]]
+        self.assertEqual(outcomes, ["done", "done", "done"])
+
+    def test_not_yet_waits_then_continues(self):
+        robot = self.run_flow(self.CUT + ["not yet", "", "okay done", "done", "done", "yes"])
+        self.assertEqual(robot.said.count(STEP_TAKE_TIME), 1)
+        self.assertEqual(len(robot.steps_said()), 3)
+        self.assertNotIn(STEP_NO_ANSWER, robot.said)  # silence while waiting is fine
+
+    def test_long_wait_checks_in_then_moves_on(self):
+        # A burn's first step is twenty minutes under water: Hiro waits for it.
+        answers = ["Hiro I burned my hand", "three", "not yet"] + [""] * 200
+        robot = self.run_flow(answers, wait_window=20.0, check_in_every=60.0)
+        self.assertGreaterEqual(robot.said.count(STEP_STILL_HERE), 15)
+        self.assertIn(STEP_MOVE_ON, robot.said)
+
+    def test_silence_reprompts_then_moves_on(self):
+        robot = self.run_flow(self.CUT)  # nothing more is said
+        self.assertEqual(len(robot.steps_said()), 3)
+        self.assertEqual(robot.said.count(STEP_NO_ANSWER), 6)  # twice per step
+        self.assertEqual(robot.said.count(STEP_MOVE_ON), 3)
+
+    def test_repeat_rereads_the_step(self):
+        robot = self.run_flow(self.CUT + ["say that again", "done", "done", "done", "yes"])
+        steps = robot.steps_said()
+        self.assertEqual(steps[0], steps[1])
+        self.assertEqual(len(steps), 4)
+
+    def test_help_and_skip(self):
+        robot = self.run_flow(self.CUT + ["I don't have any wipes", "skip", "done", "yes"])
+        self.assertIn(STEP_HELP, robot.said)
+        self.assertIn(STEP_SKIPPED, robot.said)
+        self.assertEqual(len(robot.steps_said()), 3)
+
+    def test_red_flag_during_steps_escalates(self):
+        robot = self.run_flow(self.CUT + ["done", "it won't stop bleeding"])
+        self.assertIn(ESCALATION_MESSAGE, robot.said)
+        self.assertEqual(len(robot.steps_said()), 2)
+        self.assertNotIn(FOLLOW_UP, robot.said)
+        records = [e["record"] for kind, e in robot.events if kind == "interaction"]
+        self.assertTrue(records[0]["escalated"])
+        self.assertEqual(records[0]["outcome"], "escalated")
+
+    def test_advice_step_asks_if_understood(self):
+        # Burn: 3 action steps, then "Don't pop any blisters..." advice.
+        robot = self.run_flow(["Hiro I burned my hand", "two", "done", "done", "done", "", "yes"])
+        self.assertIn(ADVICE_CONFIRM, robot.said)
+        self.assertEqual(robot.said[-2:], [FOLLOW_UP, GOODBYE])
+
+    def test_follow_up_repeat_reads_steps_without_asking(self):
+        robot = self.run_flow(self.CUT + ["done", "done", "done", "repeat", "yes"])
+        self.assertIn(STEPS_AGAIN, robot.said)
+        after = robot.said[robot.said.index(STEPS_AGAIN):]
+        self.assertNotIn(STEP_CONFIRM, after)
+        self.assertEqual(len(robot.steps_said()), 6)
+
+    def test_care_log_record(self):
+        robot = self.run_flow(self.CUT + ["done", "skip", "done", "yes"])
+        records = [e["record"] for kind, e in robot.events if kind == "interaction"]
+        self.assertEqual(len(records), 1)
+        r = records[0]
+        self.assertEqual(r["injuries"][0]["injury"], "cut")
+        self.assertEqual(r["injuries"][0]["body_part"], "finger")
+        self.assertEqual(r["pain"], 2)
+        self.assertEqual([s["outcome"] for s in r["steps"]], ["done", "skipped", "done"])
+        self.assertTrue(r["satisfied"])
+        self.assertEqual(r["outcome"], "cared")
+        self.assertIsNotNone(r["seconds_to_supplies"])
+        self.assertEqual(robot.events[-1], ("state", {"state": "standby"}))
 
 
 if __name__ == "__main__":
