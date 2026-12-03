@@ -37,7 +37,7 @@ import {
   CalibrationStatusInfo,
   ChannelScanResult,
 } from './src/types';
-import type { BinId, BinPose, BinPoseMap } from './src/types';
+import type { BinId, BinLedMap, BinPose, BinPoseMap } from './src/types';
 import { STRATEGY_CATALOG_STR } from './src/constants/strategies';
 import { getActivityMetadata } from './src/constants/activities';
 // Modular View Components
@@ -572,6 +572,7 @@ function AppContent({
   const [careRecords, setCareRecords] = useState<CareRecord[]>([]);
   const [careStock, setCareStock] = useState<Record<string, StockEntry> | null>(null);
   const [binPoses, setBinPoses] = useState<BinPoseMap | null>(null);
+  const [binLeds, setBinLeds] = useState<BinLedMap | null>(null);
   const [binBusy, setBinBusy] = useState<string | null>(null);
   // Shown in the Bin Pointing tab when the robot rejects or ignores a bin_* command.
   const [binError, setBinError] = useState<string | null>(null);
@@ -831,10 +832,15 @@ function AppContent({
       if (msg.bins && typeof msg.bins === 'object') {
         setBinPoses(msg.bins);
       }
+      if (msg.leds && typeof msg.leds === 'object') {
+        setBinLeds(msg.leds);
+      }
       if (typeof msg.calibrated === 'boolean') {
         setIsRobotCalibrated(msg.calibrated);
       }
       addLog('Loaded supply bin pointing poses from Hiro.', 'success');
+    } else if (msg.status === 'bin_led_tested') {
+      addLog(msg.message || 'LED test finished.', 'success');
     } else if (msg.status === 'bin_moved') {
       setBinBusy(null);
     } else if (msg.status === 'bin_saved') {
@@ -2554,6 +2560,8 @@ Conform strictly to JSON state machine specification:
           onPointAtBin={handlePointAtBin}
           onHomeArms={handleHomeArms}
           onReleaseMotors={handleReleaseBinMotors}
+          binLeds={binLeds}
+          onTestLed={(bin?: BinId) => sendJsonCommand(bin ? { command: 'bin_led_test', bin } : { command: 'bin_led_test' })}
         />
       ) : activeTab === 'planner' ? (
         <PlannerView

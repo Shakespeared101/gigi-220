@@ -110,3 +110,24 @@ test('shows the robot error in the tab so failed moves are not silent', async ()
   expect(json).toContain('doesn\'t know');
   expect(json).not.toContain('No reply?');
 });
+
+describe('BinPointingView LEDs', () => {
+  const LEDS = {
+    left_1: { pin: 29, gpio: 'GPIO1_A4', chip: 'gpiochip1', line: 4, supply: 'wipes' },
+    left_2: { pin: 31, gpio: 'GPIO1_A6', chip: 'gpiochip1', line: 6, supply: 'gauze' },
+    left_3: { pin: 22, gpio: 'GPIO1_B0', chip: 'gpiochip1', line: 8, supply: 'bandages' },
+    right_1: { pin: 35, gpio: 'GPIO4_A7', chip: 'gpiochip4', line: 7, supply: 'burn cream' },
+    right_2: { pin: 37, gpio: 'GPIO4_A6', chip: 'gpiochip4', line: 6, supply: 'ice packs' },
+    right_3: { pin: 40, gpio: 'GPIO4_A5', chip: 'gpiochip4', line: 5, supply: 'gloves' },
+  };
+
+  it('lists each bin LED pin and blinks one', async () => {
+    const onTestLed = jest.fn();
+    const tree = await render(makeProps({ binLeds: LEDS as any, onTestLed }));
+    const rows = tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('gauze: header pin'));
+    expect(rows[0].props.accessibilityLabel).toBe('gauze: header pin 31, GPIO1_A6, gpiochip1 line 6');
+    const blink = tree.root.findAll((n) => n.props.accessibilityLabel === 'Blink the gauze LED' && n.props.onPress)[0];
+    await ReactTestRenderer.act(() => blink.props.onPress());
+    expect(onTestLed).toHaveBeenCalledWith('left_2');
+  });
+});

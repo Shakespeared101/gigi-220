@@ -179,7 +179,7 @@ const render = async (props: CareViewProps) => {
 
 const texts = (tree: ReactTestRenderer.ReactTestRenderer) =>
   tree.root
-    .findAll((n) => typeof n.type === 'string' && n.type === 'Text')
+    .findAll((n) => (n.type as unknown) === 'Text')
     .map((n) => [].concat(n.props.children).filter((c) => typeof c === 'string' || typeof c === 'number').join(''))
     .join(' | ');
 

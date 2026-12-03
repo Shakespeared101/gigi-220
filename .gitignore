@@ -253,3 +253,4 @@ hiroBinPoses.json
 hiroSettings.json
 Resources/piper/*.onnx
 Resources/piper/*.onnx.json
+hiroBinLeds.json

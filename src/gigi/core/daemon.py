@@ -2055,6 +2055,18 @@ class BinPointingSession:
 
 bin_session = BinPointingSession()
 
+_bin_leds = None
+
+
+def bin_leds():
+    """The daemon's handle on the bin LEDs (lines are only held while one is lit)."""
+    global _bin_leds
+    if _bin_leds is None:
+        from gigi.firstaid.leds import BinLeds
+
+        _bin_leds = BinLeds()
+    return _bin_leds
+
 
 def handle_bin_command(command, msg, target_name):
     """Handles bin_get / bin_move / bin_save / bin_point / bin_home / bin_release."""
@@ -2074,11 +2086,28 @@ def handle_bin_command(command, msg, target_name):
         return bin_id
 
     if command == "bin_get":
+        from gigi.firstaid.leds import led_table
+
         send_to_active_client({
             "status": "bin_poses",
             "bins": firstaid_bins.load_bin_poses()["bins"],
             "calibrated": is_motor_calibrated(),
+            "leds": led_table(),
         })
+
+    elif command == "bin_led_test":
+        # Wiring check: blink one bin's LED, or light each bin in turn.
+        query = msg.get("bin") or msg.get("supply") or target_name
+
+        def _test():
+            leds = bin_leds()
+            error = leds.blink(query) if query else leds.test_all(seconds_each=0.8)
+            send_to_active_client(
+                {"status": "error", "message": error} if error else
+                {"status": "bin_led_tested", "bin": query, "message": f"Blinked the LED for {query}." if query else "Lit each bin's LED in turn."}
+            )
+
+        threading.Thread(target=_test, daemon=True).start()
 
     elif command == "bin_move":
         bin_id = _resolve_bin()
@@ -2120,8 +2149,15 @@ def handle_bin_command(command, msg, target_name):
         hold = float(hold) if isinstance(hold, (int, float)) and not isinstance(hold, bool) else 2.0
         hold = max(0.0, min(hold, 10.0))
         supply = firstaid_bins.load_bin_poses()["bins"][bin_id]["supply"]
+        def _point_and_light(m):
+            bin_leds().light(bin_id, exclusive=True)
+            try:
+                firstaid_bins.point_at_bin(m, bin_id, duration=1.0, hold=hold, return_home=True)
+            finally:
+                bin_leds().off()
+
         bin_session.run(
-            lambda m: firstaid_bins.point_at_bin(m, bin_id, duration=1.0, hold=hold, return_home=True),
+            _point_and_light,
             {"status": "bin_pointed", "bin": bin_id, "supply": supply,
              "message": f"Pointed at {bin_id} ({supply})."},
         )
@@ -2133,6 +2169,8 @@ def handle_bin_command(command, msg, target_name):
         )
 
     elif command == "bin_release":
+        if _bin_leds is not None:
+            _bin_leds.off()
         resumed = bin_session.release()
         send_to_active_client({
             "status": "bin_released",
@@ -2140,7 +2178,7 @@ def handle_bin_command(command, msg, target_name):
         })
 
 
-BIN_COMMANDS = ("bin_get", "bin_move", "bin_save", "bin_point", "bin_home", "bin_release")
+BIN_COMMANDS = ("bin_get", "bin_move", "bin_save", "bin_point", "bin_home", "bin_release", "bin_led_test")
 
 
 # --- Hiro care mode commands ---

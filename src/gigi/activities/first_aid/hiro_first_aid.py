@@ -48,6 +48,7 @@ from gigi.core.robot import GigiRobot as Character  # noqa: E402
 from gigi.firstaid import bins as firstaid_bins  # noqa: E402
 from gigi.firstaid import care  # noqa: E402
 from gigi.firstaid.dialogue import FirstAidDialogue, InteractionCancelled  # noqa: E402
+from gigi.firstaid.leds import BinLeds  # noqa: E402
 from gigi.firstaid.triage import LLM_SYSTEM_PROMPT  # noqa: E402
 from gigi.hardware.calibration import is_motor_calibrated  # noqa: E402
 
@@ -91,6 +92,10 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
+
+    # One LED per bin (gigi.firstaid.leds): lit while Hiro points at it and
+    # for a little while after the conversation, so the person can find it.
+    leds = BinLeds()
 
     can_point = bool(gigi.movement) and calibrated
     if not can_point:
@@ -208,6 +213,9 @@ def main() -> None:
         return heard
 
     def point(bin_id: str, text: str) -> bool:
+        error = leds.light(bin_id)
+        if error:
+            print(f"[Hiro] {error}")
         if not can_point:
             return False
         check_cancel()
@@ -229,7 +237,10 @@ def main() -> None:
             return gigi.conversation.get_response(system_prompt=LLM_SYSTEM_PROMPT, user_prompt=text)
 
     def on_event(kind: str, data: dict) -> None:
+        if kind == "state" and data.get("state") == "talking":
+            leds.off()  # a new person: clear the last conversation's bins
         if kind == "interaction":
+            leds.off_after()
             try:
                 care.append_record(data["record"])
             except OSError as e:
@@ -260,6 +271,7 @@ def main() -> None:
     finally:
         print("[Hiro] Cleaning up...")
         care.emit_event("state", state="stopped")
+        leds.close()
         if gigi.movement:
             if can_point:
                 gigi.movement.home_position()

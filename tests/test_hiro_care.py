@@ -181,3 +181,81 @@ class FaceHolderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeGpio:
+    available = True
+
+    def __init__(self, busy=False):
+        self.busy = busy
+        self.values = {}
+        self.held = False
+
+    def acquire(self, by_chip):
+        if self.busy:
+            raise OSError("Device or resource busy")
+        self.held = True
+
+    def set(self, chip, line, on):
+        self.values[(chip, line)] = on
+
+    def release(self):
+        self.held = False
+        self.values = {k: False for k in self.values}
+
+
+class BinLedTests(unittest.TestCase):
+    def setUp(self):
+        from gigi.firstaid import leds
+        self.leds_module = leds
+        self.gpio = FakeGpio()
+        self.leds = leds.BinLeds(pins=dict(leds.DEFAULT_LED_PINS), gpio=self.gpio)
+
+    def test_pin_map(self):
+        m = self.leds_module
+        self.assertEqual(m.rockchip_line("GPIO4_A7"), ("gpiochip4", 7))
+        self.assertEqual(m.rockchip_line("GPIO1_B0"), ("gpiochip1", 8))
+        self.assertEqual(m.rockchip_line("GPIO4_B2"), ("gpiochip4", 10))  # same rule as verify_dc_motor.py
+        pins = {b: p.pin for b, p in m.DEFAULT_LED_PINS.items()}
+        self.assertEqual(pins, {"left_1": 29, "left_2": 31, "left_3": 22, "right_1": 35, "right_2": 37, "right_3": 40})
+        # Plain GPIO only: never the I2C (3, 5, 27, 28), UART, SPI, PWM or CAN pins.
+        used = set(pins.values()) | {p.pin for p in m.SPARE_PINS}
+        self.assertEqual(used, {12, 15, 22, 29, 31, 35, 37, 40})
+        self.assertEqual(len({(p.chip, p.line) for p in m.DEFAULT_LED_PINS.values()}), 6)
+
+    def test_light_by_supply_and_off(self):
+        self.assertIsNone(self.leds.light("gauze"))
+        self.assertIsNone(self.leds.light("gloves"))
+        self.assertTrue(self.gpio.values[("gpiochip1", 6)])
+        self.assertTrue(self.gpio.values[("gpiochip4", 5)])
+        self.assertFalse(self.gpio.values[("gpiochip1", 4)])
+        self.leds.off()
+        self.assertFalse(self.gpio.held)
+        self.assertIn("Unknown", self.leds.light("lasers"))
+
+    def test_exclusive_and_linger(self):
+        self.leds.light("wipes")
+        self.leds.light("ice packs", exclusive=True)
+        self.assertEqual(self.leds.lit, {"right_2"})
+        self.leds.off_after(0.05)
+        time.sleep(0.2)
+        self.assertEqual(self.leds.lit, set())
+        self.assertFalse(self.gpio.held)
+
+    def test_busy_lines_report_an_error(self):
+        leds = self.leds_module.BinLeds(gpio=FakeGpio(busy=True))
+        self.assertIn("busy", leds.light("gauze"))
+
+    def test_overrides_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "hiroBinLeds.json"
+            path.write_text(json.dumps({
+                "left_2": {"chip": "gpiochip1", "line": 7, "pin": 12, "gpio": "GPIO1_A7"},
+                "right_1": {"chip": "/dev/evil", "line": 1},
+                "nope": {"chip": "gpiochip1", "line": 1},
+            }))
+            pins = self.leds_module.load_led_pins(path)
+        self.assertEqual(pins["left_2"].pin, 12)
+        self.assertEqual(pins["right_1"].pin, 35)  # bad override ignored
+        table = self.leds_module.led_table(pins)
+        self.assertEqual(table["left_2"]["supply"], "gauze")
