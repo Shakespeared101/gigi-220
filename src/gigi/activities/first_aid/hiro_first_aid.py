@@ -82,11 +82,17 @@ def main() -> None:
     if not can_point:
         print("[Hiro] Motors are uncalibrated or disabled: Hiro will say where bins are instead of pointing.")
 
+    def subtitle(text: str | None) -> None:
+        """Shows what Hiro says on screen (spelled "Hiro"; the voice says "Hero")."""
+        if gigi.face:
+            gigi.face.overlay_text = text
+            gigi.face.refresh()
+
     def say(text: str) -> None:
         print(f"[Hiro] Says: {text}")
-        if gigi.face:
-            gigi.face.overlay_text = None
+        subtitle(text)
         gigi.run_character(viseme_data={"text": text, "file": None})
+        subtitle(None)
 
     def listen(timeout: float) -> str:
         if not gigi.hearing:
@@ -104,12 +110,10 @@ def main() -> None:
             return False
         targets = firstaid_bins.pointing_targets(bin_id)
         targets["duration"] = POINT_DURATION
-        if gigi.face:
-            gigi.face.overlay_text = text
+        subtitle(text)
         gigi.run_character(viseme_data={"text": text, "file": None}, movement_data=targets)
         time.sleep(POINT_HOLD)
-        if gigi.face:
-            gigi.face.overlay_text = None
+        subtitle(None)
         return True
 
     def rest() -> None:

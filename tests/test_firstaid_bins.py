@@ -160,11 +160,16 @@ class TestDaemonBinCommands(unittest.TestCase):
             p.start()
         daemon.bin_session.movement = self.fake
         daemon.bin_session.paused_ambient = False
+        daemon.bin_session.was_paused = False
+        self.saved_paused = daemon.execution_manager.paused
+        daemon.execution_manager.paused = False
 
     def tearDown(self):
         for p in self.patches:
             p.stop()
         self.daemon.bin_session.movement = None
+        self.daemon.bin_session.paused_ambient = False
+        self.daemon.execution_manager.paused = self.saved_paused
         self.tmp.cleanup()
 
     def send(self, payload):
@@ -231,6 +236,32 @@ class TestDaemonBinCommands(unittest.TestCase):
                 break
             deadline.wait(0.05)
         self.assertEqual([m["right_shoulder"] for m in self.fake.moves], values)
+
+    def test_face_stays_on_while_pointing(self):
+        # Alive mode draws Hiro's face, so bin pointing must not stop it.
+        em = self.daemon.execution_manager
+        with mock.patch.object(em, "get_status",
+                               return_value={"running": False, "ambient": True, "name": "alive_mode.py"}), \
+             mock.patch.object(em, "stop_current") as stop_current, \
+             mock.patch.object(em, "start_ambient", return_value=(False, "already active")) as start_ambient:
+            reply = self.send({"command": "bin_move", "bin": "left_1", "pose": {"left_shoulder": 0.3}})
+            self.assertEqual(reply["status"], "bin_moved")
+            stop_current.assert_not_called()
+            self.assertTrue(em.paused)  # no ambient restart can home the arms mid-session
+
+            reply = self.send({"command": "bin_release"})
+            self.assertEqual(reply["status"], "bin_released")
+            self.assertFalse(em.paused)
+            start_ambient.assert_called_once_with(greeting=False)
+
+    def test_release_keeps_ambient_paused_if_it_was_before(self):
+        em = self.daemon.execution_manager
+        em.paused = True
+        with mock.patch.object(em, "start_ambient") as start_ambient:
+            self.send({"command": "bin_home"})
+            self.send({"command": "bin_release"})
+        self.assertTrue(em.paused)
+        start_ambient.assert_not_called()
 
     def test_release_frees_motors(self):
         reply = self.send({"command": "bin_release"})
