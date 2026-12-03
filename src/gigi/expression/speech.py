@@ -76,6 +76,7 @@ import uuid
 from typing import Any
 
 from gigi.core.config import IS_ROBOT, ASSETS_DIR
+from gigi.expression.pronounce import spoken_form
 
 
 # --- Audio resampling --------------------------------------------------------
@@ -948,6 +949,7 @@ class Speech:
             file; recorded-file and text requests populate the cache.
             A corrupt sounddevice text recording is removed and regenerated.
         """
+        text = spoken_form(text)
         env_file = None
         found = False
 

@@ -71,6 +71,10 @@ DEFAULT_CHARACTER: str = os.environ.get("GIGI_CHARACTER", "hiro")
 ROBOT_NAME: str = "Hiro"
 ROBOT_FULL_NAME: str = "Hiro Hamada"
 
+# Words the text-to-speech engine should say differently from how they are
+# written. Only the audio changes: subtitles and logs keep the spelling.
+PRONUNCIATIONS: dict[str, str] = {"Hiro": "Hero"}
+
 
 # ============================================================================
 # Platform Runtime & Hardware Acceleration (NPU/RK3588)
