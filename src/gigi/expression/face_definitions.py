@@ -102,13 +102,16 @@ CHARACTERS: Dict[str, Dict[str, Any]] = {
         },
     },
     # Hiro: white face, two black eyes joined by a line, no nose or mouth.
-    # Frames are drawn by tools/generate_hiro_face.py and follow fuzzy's
-    # numbering so BASIC_SEQUENCES and visemes work unchanged. The eyes sit
-    # mid-screen, so the Eyes region is taller than the other characters'.
+    # "procedural": Face draws the frames at the screen's exact size with
+    # gigi.expression.hiro_face, so the eyes stay round and fill the screen.
+    # The PNGs (tools/generate_hiro_face.py) are previews and the fallback.
+    # Frames follow fuzzy's numbering so BASIC_SEQUENCES and visemes work
+    # unchanged. part_slices must match hiro_face.PART_SLICES.
     "hiro": {
         "name": "hiro",
         "base_image_name": "hiro face.",
-        "part_slices": {"Eyes": [0, 0.8], "Nose": [0.8, 0.9], "Mouth": [0.9, 1]},
+        "procedural": "hiro",
+        "part_slices": {"Eyes": [0, 0.9], "Nose": [0.9, 0.95], "Mouth": [0.95, 1]},
         "part_sequence": {
             "Eyes": [
                 ("idle", [1]),

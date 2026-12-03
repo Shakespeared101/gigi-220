@@ -84,6 +84,26 @@ import time
 import threading
 
 
+def wrap_text(text: str, measure: t.Callable[[str], int], max_width: int) -> list[str]:
+    """Splits ``text`` into lines no wider than ``max_width``.
+
+    Explicit newlines are kept. ``measure(line)`` returns a line's width in
+    pixels. A single word wider than ``max_width`` gets a line of its own.
+    """
+    lines: list[str] = []
+    for paragraph in str(text).split("\n"):
+        current = ""
+        for word in paragraph.split():
+            candidate = f"{current} {word}" if current else word
+            if current and measure(candidate) > max_width:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        lines.append(current)
+    return lines
+
+
 class Face:
     """Manage sprite animation, display state, and activity feedback.
 
@@ -354,7 +374,17 @@ class Face:
         self.characterfolder_path = (
             image_folder_path + self.character["name"] + "/"
         )
-        if save:
+        # Procedural characters are drawn at the screen's size instead of
+        # stretching PNGs; their slices are kept in memory, not saved.
+        frames = None
+        if self.character.get("procedural") == "hiro":
+            try:
+                from gigi.expression import hiro_face
+                frames = hiro_face.load_frames(self.screen_size)
+            except Exception as e:
+                print(f"[Face] Could not draw Hiro's face, using PNGs: {e}")
+                frames = None
+        if save and frames is None:
             if not os.path.exists(self.characterfolder_path):
                 os.mkdir(self.characterfolder_path)
             for part in global_parts:
@@ -375,7 +405,16 @@ class Face:
                     )
                     file_name = f"{file_name}_slice_{i}.png"
 
-                    if save:
+                    if frames is not None:
+                        image = frames[i]
+                        width, height = image.size
+                        sliced_image = image.crop((
+                            0,
+                            math.floor(height * part_slice[0]),
+                            width,
+                            math.floor(height * part_slice[1]),
+                        ))
+                    elif save:
                         image = Image.open(f"{image_name}{i:03}.png")
                         width, height = image.size
                         sliced_image = image.crop((
@@ -541,6 +580,12 @@ class Face:
                 stacked_image.mode,
             )
 
+    def refresh(self) -> None:
+        """Redraws the last face so a changed ``overlay_text`` shows right away."""
+        image = getattr(self, "last_face_image", None)
+        if image is not None:
+            self.display_face(image)
+
     def display_face(self, image_: t.Any) -> None:
         """Publish a base image and render it with the current overlays.
 
@@ -588,8 +633,11 @@ class Face:
 
                 if getattr(self, "overlay_text", None):
                     text = str(self.overlay_text)
-                    font = pygame.font.SysFont("Arial", 42, bold=True)
-                    lines = text.split("\n")
+                    font_px = max(24, min(48, int(H * 0.06)))
+                    font = pygame.font.SysFont("Arial", font_px, bold=True)
+                    lines = wrap_text(
+                        text, lambda line: font.size(line)[0], W - 2 * (15 + 20)
+                    )
                     surfaces = [
                         font.render(line, True, (255, 255, 255))
                         for line in lines
@@ -710,9 +758,17 @@ class Face:
                 if getattr(self, "overlay_text", None):
                     text = str(self.overlay_text)
                     font = cv2.FONT_HERSHEY_DUPLEX
-                    font_scale = 1.2
+                    # Scale with the screen so subtitles stay readable on small
+                    # panels without covering the face on large ones.
+                    font_scale = max(0.8, min(1.4, H / 600))
                     thickness = 2
-                    lines = text.split("\n")
+                    lines = wrap_text(
+                        text,
+                        lambda line: cv2.getTextSize(
+                            line, font, font_scale, thickness
+                        )[0][0],
+                        W - 2 * (15 + 20),
+                    )
                     line_sizes = [
                         cv2.getTextSize(line, font, font_scale, thickness)
                         for line in lines

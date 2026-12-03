@@ -26,6 +26,13 @@ _spec = importlib.util.spec_from_file_location(
 face_definitions = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(face_definitions)
 
+_spec = importlib.util.spec_from_file_location(
+    "hiro_face_under_test", PROJECT_ROOT / "src/gigi/expression/hiro_face.py"
+)
+hiro_face = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = hiro_face  # dataclasses need the module registered
+_spec.loader.exec_module(hiro_face)
+
 CHARACTERS = face_definitions.CHARACTERS
 FACE_IMAGE_DIR = face_definitions.FACE_IMAGE_DIR
 HIRO = CHARACTERS["hiro"]
@@ -43,6 +50,53 @@ class HiroDefinitionTests(unittest.TestCase):
         self.assertEqual(edges[-1][1], 1)
         for (_, bottom), (top, _) in zip(edges, edges[1:]):
             self.assertEqual(bottom, top)
+
+
+class HiroDrawnFaceTests(unittest.TestCase):
+    SIZES = [(1280, 720), (1920, 480), (800, 480), (1024, 600), (480, 800)]
+
+    def test_definition_uses_drawn_face(self):
+        self.assertEqual(HIRO.get("procedural"), "hiro")
+        self.assertEqual(HIRO["part_slices"], hiro_face.PART_SLICES)
+
+    @staticmethod
+    def _ink_box(img):
+        return img.convert("L").point(lambda v: 255 if v < 128 else 0).getbbox()
+
+    def test_every_frame_fits_its_region_at_any_size(self):
+        eyes_bottom = HIRO["part_slices"]["Eyes"][1]
+        for size in self.SIZES:
+            for i in range(1, hiro_face.FRAME_COUNT + 1):
+                img = hiro_face.draw_frame(i, size)
+                self.assertEqual(img.size, size)
+                left, top, right, bottom = self._ink_box(img)
+                self.assertGreater(left, 0, f"{size} frame {i}")
+                self.assertLess(right, size[0], f"{size} frame {i}")
+                self.assertGreater(top, 0, f"{size} frame {i}")
+                self.assertLessEqual(bottom, math.floor(size[1] * eyes_bottom), f"{size} frame {i}")
+
+    def test_eyes_are_round_and_face_is_big(self):
+        for size in self.SIZES:
+            img = hiro_face.draw_frame(1, size).convert("L")
+            lay = hiro_face.layout(size)
+            # Crop at the left eye's right edge so the line isn't measured.
+            eye_right = int(size[0] / 2 - lay.spacing / 2 + lay.eye_diameter / 2) + 1
+            eye = img.crop((0, 0, eye_right, size[1]))
+            left, top, right, bottom = self._ink_box(eye)
+            self.assertAlmostEqual(right - left, bottom - top, delta=3, msg=str(size))
+            face_left, _, face_right, _ = self._ink_box(img)
+            if size[0] >= size[1]:
+                self.assertGreaterEqual((face_right - face_left) / size[0], 0.5, str(size))
+
+    def test_frames_are_cached_per_size(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"HIRO_FACE_CACHE": tmp}):
+            first = hiro_face.load_frames((320, 180))
+            self.assertEqual(sorted(first), list(range(1, hiro_face.FRAME_COUNT + 1)))
+            self.assertTrue((Path(tmp) / "320x180" / f"v{hiro_face.VERSION}" / "frame_001.png").is_file())
+            with mock.patch.object(hiro_face, "draw_frame", side_effect=AssertionError("redrawn")):
+                again = hiro_face.load_frames((320, 180))
+            self.assertEqual(list(again[4].getdata()), list(first[4].getdata()))
 
 
 class HiroAssetTests(unittest.TestCase):
