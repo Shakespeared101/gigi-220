@@ -1162,6 +1162,128 @@ class ConnectionWrapper:
             pass
 
 
+# --- Hiro: face bridge and home mode ---
+
+# Activities that draw Hiro's face as soon as they start. Only these are
+# covered by the face holder, so it can never hide another activity's screen.
+FACE_ACTIVITIES = ("hiro_first_aid.py", "alive_mode.py")
+
+
+def _child_env() -> dict[str, str]:
+    """Environment for GUI subprocesses: PYTHONPATH, DISPLAY and XAUTHORITY."""
+    src_dir = os.path.join(str(PROJECT_ROOT), "src")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else src_dir
+    env.setdefault("DISPLAY", ":0")
+    xauthority_path = get_xauthority_path()
+    if xauthority_path:
+        env["XAUTHORITY"] = xauthority_path
+    return env
+
+
+class FaceBridge:
+    """Covers the screen with Hiro's resting face while activities switch.
+
+    ``cover()`` starts ``face_holder.py`` (an always-on-top window showing the
+    face) and waits until it is up; the old activity can then be stopped
+    without the face disappearing. ``uncover()`` closes it once the new
+    activity prints ``[HIRO_FACE_READY]``, or exits without ever doing so.
+    """
+
+    def __init__(self) -> None:
+        self.proc: subprocess.Popen[str] | None = None
+        self.owner: Any = None  # the process whose face will replace the holder
+        self.lock = threading.Lock()
+
+    def enabled(self) -> bool:
+        from gigi.core.config import DEFAULT_CHARACTER, IS_ROBOT
+
+        return IS_ROBOT and DEFAULT_CHARACTER == "hiro" and os.environ.get("GIGI_FACE_BRIDGE", "1") != "0"
+
+    def cover(self, timeout: float = 3.0) -> bool:
+        """Shows the holder (if not already up). Returns True once it is on screen."""
+        if not self.enabled():
+            return False
+        with self.lock:
+            # The process being replaced must not close the new cover when it exits.
+            self.owner = None
+            if self.proc and self.proc.poll() is None:
+                return True
+            holder = PROJECT_ROOT / "src" / "gigi" / "expression" / "face_holder.py"
+            try:
+                proc = subprocess.Popen(
+                    [sys.executable, "-u", str(holder)],
+                    cwd=str(holder.parent), env=_child_env(),
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, encoding="utf-8", bufsize=1,
+                )
+            except Exception as e:
+                print(f"[FaceBridge] Could not start the face holder: {e}")
+                return False
+            self.proc = proc
+        ready = threading.Event()
+
+        def watch() -> None:
+            try:
+                for line in proc.stdout:
+                    if "HOLDER_READY" in line:
+                        ready.set()
+            except Exception:
+                pass
+            ready.set()  # exited: don't keep the caller waiting
+
+        threading.Thread(target=watch, daemon=True).start()
+        ready.wait(timeout)
+        return proc.poll() is None
+
+    def set_owner(self, proc: Any) -> None:
+        self.owner = proc
+
+    def uncover(self, proc: Any = None, delay: float = 0.8) -> None:
+        """Closes the holder after ``delay`` seconds (time for the new window
+        to go fullscreen). With ``proc``, only if that process owns the cover."""
+        if proc is not None and proc is not self.owner:
+            return
+        with self.lock:
+            holder, self.proc, self.owner = self.proc, None, None
+        if holder is None or holder.poll() is not None:
+            return
+
+        def close() -> None:
+            time.sleep(delay)
+            try:
+                holder.terminate()
+                holder.wait(timeout=2.0)
+            except Exception:
+                try:
+                    holder.kill()
+                except Exception:
+                    pass
+
+        threading.Thread(target=close, daemon=True).start()
+
+
+face_bridge = FaceBridge()
+
+
+def home_script_name() -> str:
+    """The activity Hiro runs when nothing else is: first aid unless set to alive mode."""
+    try:
+        from gigi.firstaid.care import FIRST_AID_SCRIPT, load_settings
+
+        if load_settings().get("home_mode", "first_aid") == "first_aid":
+            return FIRST_AID_SCRIPT
+    except Exception as e:
+        print(f"[Daemon] Could not read Hiro settings: {e}")
+    return "alive_mode.py"
+
+
+def _is_controllable(filename: str | None) -> bool:
+    from gigi.firstaid.care import CONTROLLABLE_SCRIPTS
+
+    return bool(filename) and filename in CONTROLLABLE_SCRIPTS
+
+
 # --- Activity Subprocess Lifecycle ---
 
 class ExecutionManager:
@@ -1255,7 +1377,13 @@ class ExecutionManager:
                 # Alive mode must never preempt a running foreground activity.
                 return False, f"Process '{self.process_name}' already active."
 
-            script_info, _ = find_script("alive_mode.py")
+            # Identifying (speaking the Bluetooth name) is alive mode's job.
+            script_name = "alive_mode.py" if identify else home_script_name()
+            script_info, _ = find_script(script_name)
+            if not script_info and script_name != "alive_mode.py":
+                print(f"[ExecutionManager] {script_name} not found; using alive mode.")
+                script_name = "alive_mode.py"
+                script_info, _ = find_script(script_name)
             if not script_info:
                 print("[ExecutionManager] alive_mode.py script not found.")
                 return False, "alive_mode.py not found."
@@ -1266,8 +1394,9 @@ class ExecutionManager:
             elif not greeting:
                 args = ["--no-greeting"]
 
-            print(f"[ExecutionManager] Spawning ambient alive mode (greeting={greeting})...")
-            self.process_name = "alive_mode.py"
+            print(f"[ExecutionManager] Spawning ambient {script_name} (greeting={greeting})...")
+            covered = script_info["filename"] in FACE_ACTIVITIES and face_bridge.cover()
+            self.process_name = script_info["filename"]
             self.process_type = "ambient"
             self.is_ambient = True
 
@@ -1291,6 +1420,7 @@ class ExecutionManager:
                     cmd,
                     cwd=script_info["dir"],
                     env=sub_env,
+                    stdin=subprocess.PIPE if _is_controllable(script_info["filename"]) else None,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -1300,7 +1430,11 @@ class ExecutionManager:
             except Exception as e:
                 print(f"[ExecutionManager] Error launching ambient alive mode: {e}")
                 self.is_ambient = False
+                if covered:
+                    face_bridge.uncover()
                 return False, str(e)
+            if covered:
+                face_bridge.set_owner(self.process)
 
             self.monitor_thread = threading.Thread(
                 target=self._monitor_lifecycle,
@@ -1336,6 +1470,9 @@ class ExecutionManager:
             Starting a foreground activity clears the paused flag.
         """
         with self.lock:
+            # Put Hiro's face up first so it stays on screen while the old
+            # activity closes and the new one loads.
+            covered = script_info.get("filename") in FACE_ACTIVITIES and face_bridge.cover()
             if self.process and self.process.poll() is None:
                 print(f"[ExecutionManager] Terminating running script: {self.process_name} (ambient={self.is_ambient})")
                 self.process._preempted = True
@@ -1381,6 +1518,7 @@ class ExecutionManager:
                     cmd,
                     cwd=script_info["dir"],
                     env=sub_env,
+                    stdin=subprocess.PIPE if _is_controllable(script_info["filename"]) else None,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -1388,7 +1526,11 @@ class ExecutionManager:
                     bufsize=1,
                 )
             except Exception as e:
+                if covered:
+                    face_bridge.uncover()
                 return False, f"Failed to launch script: {e}"
+            if covered:
+                face_bridge.set_owner(self.process)
 
             self.monitor_thread = threading.Thread(
                 target=self._monitor_lifecycle,
@@ -1438,6 +1580,23 @@ class ExecutionManager:
                 except Exception as e:
                     return False, f"Failed to stop script '{name}': {e}"
             return False, "No script is currently running."
+
+    def send_to_activity(self, command: dict[str, Any]) -> bool:
+        """Writes one JSON command to the running activity's stdin (Hiro only).
+
+        Returns False if no controllable activity is running.
+        """
+        with self.lock:
+            proc = self.process
+            if not proc or proc.poll() is not None or proc.stdin is None:
+                return False
+            try:
+                proc.stdin.write(json.dumps(command) + "\n")
+                proc.stdin.flush()
+                return True
+            except Exception as e:
+                print(f"[ExecutionManager] Could not send to activity: {e}")
+                return False
 
     def get_status(self) -> CommandResponse:
         """Return a lock-protected snapshot of the live tracked process.
@@ -1507,9 +1666,20 @@ class ExecutionManager:
             Returns:
                 None.
             """
+            from gigi.firstaid.care import parse_event_line
+            from gigi.core.config import FACE_READY_MARKER
+
             try:
                 for line in stream:
-                    print(f"[{label}] {line.rstrip()}")
+                    line = line.rstrip()
+                    event = parse_event_line(line)
+                    if event is not None:
+                        # Live first-aid events for the portal's Care view.
+                        send_to_active_client({"status": "hiro_event", **event})
+                        continue
+                    if FACE_READY_MARKER in line:
+                        face_bridge.uncover(proc)
+                    print(f"[{label}] {line}")
             except Exception:
                 pass
 
@@ -1527,6 +1697,8 @@ class ExecutionManager:
         return_code = proc.wait()
         stdout_t.join(timeout=0.5)
         stderr_t.join(timeout=0.5)
+        # It never drew its face (crashed while loading): don't leave the cover up.
+        face_bridge.uncover(proc, delay=0.0)
 
         print(f"[ExecutionManager] Script '{name}' (type={ptype}) exited with return code {return_code}")
         was_ambient = (ptype == "ambient")
@@ -1825,6 +1997,9 @@ class BinPointingSession:
                 self.was_paused = execution_manager.paused
                 execution_manager.paused = True
             self.paused_ambient = True
+            # Hiro First Aid keeps its face up but stops listening, so it
+            # can't move the arms while they are being calibrated.
+            execution_manager.send_to_activity({"type": "pause", "reason": "bin calibration"})
 
         if self.movement is None:
             from gigi.expression.movement import Movement
@@ -1868,6 +2043,8 @@ class BinPointingSession:
                     print(f"[Daemon] Error releasing bin pointing motors: {e}")
                 self.movement = None
             resume = self.paused_ambient and not self.was_paused
+            if self.paused_ambient:
+                execution_manager.send_to_activity({"type": "resume"})
             self.paused_ambient = False
         if resume:
             execution_manager.paused = False
@@ -1964,6 +2141,122 @@ def handle_bin_command(command, msg, target_name):
 
 
 BIN_COMMANDS = ("bin_get", "bin_move", "bin_save", "bin_point", "bin_home", "bin_release")
+
+
+# --- Hiro care mode commands ---
+
+def restart_home(greeting: bool = True) -> tuple[bool, Any]:
+    """Replaces whatever is running with Hiro's home activity, keeping the face up."""
+    face_bridge.cover()
+    execution_manager.stop_current()
+    with execution_manager.lock:
+        execution_manager.paused = False
+        execution_manager.ambient_enabled = True
+    return execution_manager.start_ambient(greeting=greeting)
+
+
+def _hiro_settings_reply() -> CommandResponse:
+    from gigi.core.config import HIRO_VOICE, HIRO_VOICE_DIR
+    from gigi.firstaid.care import load_settings
+
+    return {
+        "status": "hiro_settings",
+        "settings": load_settings(),
+        "voice_model": HIRO_VOICE,
+        "voice_installed": (HIRO_VOICE_DIR / f"{HIRO_VOICE}.onnx").exists(),
+        "home_script": home_script_name(),
+    }
+
+
+def _hiro_log_reply(limit: int = 200) -> CommandResponse:
+    from gigi.firstaid.care import load_settings, read_records, stock_report
+
+    records = read_records(limit=limit)
+    return {
+        "status": "hiro_log",
+        "records": records,
+        "stock": stock_report(load_settings(), read_records(limit=100000)),
+    }
+
+
+def handle_hiro_command(command: str, msg: Any) -> None:
+    """hiro_settings_get/set, hiro_say/hear/cancel, hiro_log_get/clear, hiro_care_start."""
+    from gigi.firstaid import care
+
+    msg = msg if isinstance(msg, dict) else {}
+
+    if command == "hiro_settings_get":
+        send_to_active_client(_hiro_settings_reply())
+
+    elif command == "hiro_settings_set":
+        update = msg.get("settings")
+        if not isinstance(update, dict):
+            send_to_active_client({"status": "error", "message": "hiro_settings_set needs a settings object."})
+            return
+        before = care.load_settings()
+        try:
+            settings = care.save_settings(update)
+        except (ValueError, OSError) as e:
+            send_to_active_client({"status": "error", "message": f"Could not save Hiro settings: {e}"})
+            return
+        execution_manager.send_to_activity({"type": "settings", "settings": settings})
+        send_to_active_client(_hiro_settings_reply())
+        # A new home mode takes effect now if Hiro is idling in the old one.
+        if settings["home_mode"] != before["home_mode"]:
+            status = execution_manager.get_status()
+            if status.get("ambient") and status.get("name") != home_script_name():
+                restart_home(greeting=False)
+
+    elif command in ("hiro_say", "hiro_hear"):
+        text = msg.get("text")
+        if not isinstance(text, str) or not text.strip():
+            send_to_active_client({"status": "error", "message": f"{command} needs text."})
+            return
+        kind = "say" if command == "hiro_say" else "heard"
+        if execution_manager.send_to_activity({"type": kind, "text": text.strip()[:500]}):
+            send_to_active_client({"status": "hiro_sent", "command": command, "text": text.strip()})
+        else:
+            send_to_active_client({
+                "status": "error", "error": "care_mode_off",
+                "message": "Hiro First Aid isn't running. Start care mode first.",
+            })
+
+    elif command == "hiro_cancel":
+        ok = execution_manager.send_to_activity({"type": "cancel"})
+        send_to_active_client({"status": "hiro_sent", "command": command} if ok else {
+            "status": "error", "error": "care_mode_off", "message": "Hiro First Aid isn't running.",
+        })
+
+    elif command == "hiro_log_get":
+        limit = msg.get("limit", 200)
+        limit = int(limit) if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else 200
+        send_to_active_client(_hiro_log_reply(limit))
+
+    elif command == "hiro_log_clear":
+        care.clear_records()
+        send_to_active_client(_hiro_log_reply())
+
+    elif command == "hiro_care_start":
+        status = execution_manager.get_status()
+        if status.get("running") and not msg.get("force"):
+            send_to_active_client({
+                "status": "error", "error": "busy",
+                "message": f"Stop '{status['name']}' first, or start care mode with force.",
+            })
+            return
+        if home_script_name() != care.FIRST_AID_SCRIPT:
+            care.save_settings({"home_mode": "first_aid"})
+        ok, res = restart_home(greeting=bool(msg.get("greeting", True)))
+        send_to_active_client({
+            "status": "hiro_care_started" if ok else "error",
+            "message": "Hiro First Aid care mode is starting." if ok else str(res),
+        })
+
+
+HIRO_COMMANDS = (
+    "hiro_settings_get", "hiro_settings_set", "hiro_say", "hiro_hear", "hiro_cancel",
+    "hiro_log_get", "hiro_log_clear", "hiro_care_start",
+)
 
 
 # --- Command Protocol Dispatch ---
@@ -2449,6 +2742,9 @@ def process_command_line(line: str) -> None:
                 "status": "error",
                 "message": f"Failed to save custom interaction: {str(e)}",
             })
+
+    elif command in HIRO_COMMANDS:
+        handle_hiro_command(command, msg)
 
     elif command in BIN_COMMANDS:
         handle_bin_command(command, msg, target_name)
