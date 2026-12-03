@@ -584,6 +584,85 @@ def classify_satisfaction(text: Optional[str]) -> Optional[str]:
     return min(hits)[1] if hits else None
 
 
+# Answers to "Have you done that?" after a care step. Order matters only for
+# ties; the earliest match in the sentence wins.
+_STEP_NOT_YET = (
+    r"not yet|not done|not finished|no|nope|nah|wait|hold on|hang on|one (?:sec|second|minute|moment)"
+    r"|give me (?:a|one) (?:sec|second|minute|moment)|just a (?:sec|second|minute|moment)"
+    r"|still (?:doing|working|going)|working on it|in a (?:sec|second|minute)|almost|nearly"
+)
+_STEP_HELP = (
+    r"can'?t|cannot|couldn'?t|don'?t have|do not have|there (?:is|are) no|there'?s no"
+    r"|don'?t know how|how do i|help me|i need help|unable|confused|don'?t understand|out of"
+)
+_STEP_SKIP = r"skip(?: it| that| this)?|move on|go on|next one"
+_STEP_DONE = (
+    r"done|did it|i did|i have|finished|all done|complete(?:d)?|yes|yeah|yep|yup|sure|ok(?:ay)?"
+    r"|got it|ready|all set|next|followed|alright|good|understood|i understand|makes sense"
+)
+
+
+def classify_step_reply(text: Optional[str]) -> Optional[str]:
+    """Answer to "Have you done that?" after a care step: "repeat", "done",
+    "not_yet", "help", "skip", or None if it isn't one of those."""
+    norm = normalize(text)
+    if not norm:
+        return None
+    if _rx(_REPEAT).search(norm):
+        return "repeat"
+    # Being stuck ("no, I can't find the gauze") matters more than the "no".
+    if _rx(_STEP_HELP).search(norm):
+        return "help"
+    hits = []
+    # "not done" starts before "done", so the earliest phrase decides. Ties
+    # go to the first label listed.
+    for label, pattern in (
+        ("not_yet", _STEP_NOT_YET), ("skip", _STEP_SKIP), ("done", _STEP_DONE),
+    ):
+        m = _rx(pattern).search(norm)
+        if m:
+            hits.append((m.start(), label))
+    if not hits:
+        return None
+    first = min(start for start, _ in hits)
+    for label in ("not_yet", "skip", "done"):
+        if (first, label) in hits:
+            return label
+    return None
+
+
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30,
+}
+
+
+def step_minutes(step: str) -> int:
+    """The longest duration a step asks for, in minutes ("hold it for ten to
+    twenty minutes" -> 20), or 0 when the step names none. Durations inside an
+    "If ..." condition ("if it's still bleeding after ten minutes") don't count."""
+    longest = 0
+    for sentence in re.split(r"[.!?]+", step):
+        norm = normalize(sentence)
+        if norm.startswith("if "):
+            continue
+        for m in re.finditer(r"((?:\w+ )?(?:to |or )?\w+) minutes?", norm):
+            for word in m.group(1).split():
+                value = int(word) if word.isdigit() else _NUMBER_WORDS.get(word, 0)
+                longest = max(longest, value)
+    return longest
+
+
+def is_advice_step(step: str) -> bool:
+    """True for a step that is advice to remember ("If it's still bleeding...,
+    get help", "Don't pop any blisters") rather than something to do now.
+    "If it's an instant ice pack, squeeze it" is still something to do."""
+    norm = normalize(step)
+    if norm.startswith(("don't ", "dont ", "do not ", "never ")):
+        return True
+    return norm.startswith("if ") and "get help" in norm
+
+
 def said_ow(text: Optional[str]) -> Optional[str]:
     """Returns "ow" or "ouch" if the person said it (Hiro's cue to introduce itself)."""
     m = _rx(r"ow+|ouch").search(normalize(text))

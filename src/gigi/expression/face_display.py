@@ -55,7 +55,7 @@ import os
 from PIL import Image
 import math
 from gigi.expression.face_definitions import *
-from gigi.core.config import IS_ROBOT, ASSETS_DIR, DEFAULT_CHARACTER, ROBOT_NAME
+from gigi.core.config import IS_ROBOT, ASSETS_DIR, DEFAULT_CHARACTER, ROBOT_NAME, FACE_READY_MARKER
 import typing as t
 
 # --- Backend selection and platform dependencies ---
@@ -306,6 +306,9 @@ class Face:
         idle_face = {part: ("idle", "1") for part in global_parts}
         face_image = self.set_face(idle_face)
         self.display_face(face_image)
+        # Tells the daemon it can close the face holder that covered the
+        # switch between activities (see gigi.expression.face_holder).
+        print(FACE_READY_MARKER, flush=True)
 
     def set_activity(self, activity_name: str | None) -> None:
         """Select an activity asset directory and load its guidance artwork.

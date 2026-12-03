@@ -61,6 +61,17 @@ export interface BinEntry {
 
 export type BinPoseMap = Record<BinId, BinEntry>;
 
+// Each bin's LED on the Orange Pi 5 Pro 40-pin header (see gigi.firstaid.leds).
+export interface BinLed {
+  pin: number; // physical header pin
+  gpio: string; // Rockchip name, e.g. GPIO1_A4
+  chip: string; // gpiochip device
+  line: number; // line offset on that chip
+  supply: string;
+}
+
+export type BinLedMap = Record<BinId, BinLed>;
+
 export type MotorJointName =
   | 'neck'
   | 'torso'

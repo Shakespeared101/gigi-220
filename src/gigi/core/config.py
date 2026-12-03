@@ -75,6 +75,15 @@ ROBOT_FULL_NAME: str = "Hiro Hamada"
 # written. Only the audio changes: subtitles and logs keep the spelling.
 PRONUNCIATIONS: dict[str, str] = {"Hiro": "Hero"}
 
+# Printed by Face once its first frame is on screen; the daemon then closes
+# the face holder that covered the switch between activities.
+FACE_READY_MARKER: str = "[HIRO_FACE_READY]"
+
+# Hiro's Baymax-style voice: a Piper model in Resources/piper/<name>.onnx,
+# installed with tools/install_hiro_voice.py (see gigi.expression.hiro_voice).
+HIRO_VOICE: str = os.environ.get("GIGI_HIRO_VOICE", "en_US-norman-medium")
+HIRO_VOICE_DIR = RESOURCES_DIR / "piper"
+
 
 # ============================================================================
 # Platform Runtime & Hardware Acceleration (NPU/RK3588)

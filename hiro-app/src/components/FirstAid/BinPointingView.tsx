@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Switch } from 'react-native';
 import { styles } from '../../styles/theme';
-import { BIN_IDS, BinId, BinPose, BinPoseMap, ConnectionStatus } from '../../types';
+import { BIN_IDS, BinId, BinLedMap, BinPose, BinPoseMap, ConnectionStatus } from '../../types';
 
 export interface BinPointingViewProps {
   connectionStatus: ConnectionStatus;
@@ -16,6 +16,10 @@ export interface BinPointingViewProps {
   onPointAtBin: (bin: BinId) => void;
   onHomeArms: () => void;
   onReleaseMotors: () => void;
+  /** Bin -> LED header pin, from the robot. */
+  binLeds?: BinLedMap | null;
+  /** Blink one bin's LED, or (no bin) light each in turn. */
+  onTestLed?: (bin?: BinId) => void;
 }
 
 const POSE_LIMIT = 0.95;
@@ -61,6 +65,8 @@ export const BinPointingView: React.FC<BinPointingViewProps> = ({
   onSavePose,
   onPointAtBin,
   onHomeArms,
+  binLeds = null,
+  onTestLed,
   onReleaseMotors,
 }) => {
   const [selectedBin, setSelectedBin] = useState<BinId>('left_1');
@@ -240,6 +246,7 @@ export const BinPointingView: React.FC<BinPointingViewProps> = ({
           </View>
         </View>
         <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4, marginBottom: 12 }}>
+          {binLeds?.[selectedBin] ? `💡 LED on header pin ${binLeds[selectedBin].pin} (${binLeds[selectedBin].gpio}). ` : ''}
           Nudge each joint until the hand points squarely at the bin, then save. Values run from -0.95 to 0.95 around each joint's calibrated center.
           {entry?.calibrated_at ? ` Last saved ${entry.calibrated_at}.` : ''}
         </Text>
@@ -349,6 +356,58 @@ export const BinPointingView: React.FC<BinPointingViewProps> = ({
       </View>
 
       {/* Test all */}
+      {binLeds ? (
+        <View style={styles.card}>
+          <Text accessibilityRole="header" aria-level={3} style={[styles.cardSectionTitle, { marginBottom: 4 }]}>
+            💡 Bin LEDs
+          </Text>
+          <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 10 }}>
+            One LED per bin on the Orange Pi's 40-pin header: header pin → 330 Ω resistor → LED long leg; LED short leg → any
+            GND pin (6, 9, 14, 20, 25, 30, 34, 39). Hiro lights a bin while pointing at it.
+          </Text>
+          {BIN_IDS.map((bin) => {
+            const led = binLeds[bin];
+            if (!led) return null;
+            return (
+              <View
+                key={bin}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                accessible
+                accessibilityLabel={`${led.supply}: header pin ${led.pin}, ${led.gpio}, ${led.chip} line ${led.line}`}
+              >
+                <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: '#1E293B', textTransform: 'capitalize' }}>
+                  {binPoses?.[bin]?.supply ?? led.supply}
+                  <Text style={{ fontWeight: '400', color: '#64748B' }}>  {bin.replace('_', ' #')}</Text>
+                </Text>
+                <Text style={{ width: 64, fontSize: 13, fontWeight: '800', color: '#1E293B' }}>Pin {led.pin}</Text>
+                <Text style={{ width: 150, fontSize: 12, color: '#64748B' }}>
+                  {led.gpio} · {led.chip}:{led.line}
+                </Text>
+                {onTestLed ? (
+                  <TouchableOpacity
+                    onPress={() => onTestLed(bin)}
+                    style={smallButton('#FFFBEB', '#FCD34D')}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Blink the ${led.supply} LED`}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>Blink</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            );
+          })}
+          {onTestLed ? (
+            <TouchableOpacity
+              onPress={() => onTestLed()}
+              style={[smallButton('#FFFBEB', '#FCD34D'), { alignSelf: 'flex-start', marginTop: 10 }]}
+              accessibilityRole="button"
+            >
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#92400E' }}>💡 Light each bin in turn</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={styles.card}>
         <Text accessibilityRole="header" aria-level={3} style={[styles.cardSectionTitle, { marginBottom: 4 }]}>
           Demo run

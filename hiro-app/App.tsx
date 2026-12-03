@@ -37,7 +37,7 @@ import {
   CalibrationStatusInfo,
   ChannelScanResult,
 } from './src/types';
-import type { BinId, BinPose, BinPoseMap } from './src/types';
+import type { BinId, BinLedMap, BinPose, BinPoseMap } from './src/types';
 import { STRATEGY_CATALOG_STR } from './src/constants/strategies';
 import { getActivityMetadata } from './src/constants/activities';
 // Modular View Components
@@ -49,6 +49,18 @@ import {
   DEFAULT_MOTOR_CALIBRATION_MAP,
 } from './src/components/Calibration/MotorCalibrationView';
 import { BinPointingView } from './src/components/FirstAid/BinPointingView';
+import { CareView } from './src/components/Care/CareView';
+import {
+  CareRecord,
+  CareState,
+  HiroSettings,
+  StockEntry,
+  clearAlert,
+  initialCareState,
+  isCareActivity,
+  redFlagLabel,
+  reduceCareEvent,
+} from './src/components/Care/careState';
 import { PlannerView } from './src/components/Planner/PlannerView';
 import { InteractionView } from './src/components/Interaction/InteractionView';
 import { ManagerView } from './src/components/Manager/ManagerView';
@@ -293,7 +305,9 @@ function AppContent({
   handleLogout,
 }: AppContentProps) {
   // Tab Navigation State
-  const [activeTab, setActiveTab] = useState<'console' | 'activities' | 'calibration' | 'bins' | 'planner' | 'interaction' | 'manager'>('console');
+  // Hiro opens on its Care view: first aid is what the robot is for.
+  const [activeTab, setActiveTab] = useState<'care' | 'console' | 'activities' | 'calibration' | 'bins' | 'planner' | 'interaction' | 'manager'>('care');
+  const [showGigiTools, setShowGigiTools] = useState(false);
   const isMobileBrowser =
     Platform.OS === 'web' &&
     typeof navigator !== 'undefined' &&
@@ -550,7 +564,15 @@ function AppContent({
     useState<CalibrationStatusInfo | null>(null);
   const [isSavingCalibration, setIsSavingCalibration] = useState<boolean>(false);
   // Hiro supply-bin pointing poses (bin_* daemon commands)
+  // Hiro care mode (live conversation, settings, care log).
+  const [care, setCare] = useState<CareState>(initialCareState);
+  const [currentActivityName, setCurrentActivityName] = useState<string | null>(null);
+  const [hiroSettings, setHiroSettings] = useState<HiroSettings | null>(null);
+  const [voiceInstalled, setVoiceInstalled] = useState<boolean | null>(null);
+  const [careRecords, setCareRecords] = useState<CareRecord[]>([]);
+  const [careStock, setCareStock] = useState<Record<string, StockEntry> | null>(null);
   const [binPoses, setBinPoses] = useState<BinPoseMap | null>(null);
+  const [binLeds, setBinLeds] = useState<BinLedMap | null>(null);
   const [binBusy, setBinBusy] = useState<string | null>(null);
   // Shown in the Bin Pointing tab when the robot rejects or ignores a bin_* command.
   const [binError, setBinError] = useState<string | null>(null);
@@ -686,6 +708,22 @@ function AppContent({
       sendRawCommand('STATUS');
       sendRawCommand('LIST');
       sendRawCommand('CALIB_GET');
+      sendJsonCommand({ command: 'hiro_settings_get' });
+      sendJsonCommand({ command: 'hiro_log_get', limit: 500 });
+    } else if (msg.status === 'hiro_event') {
+      handleHiroEvent(msg);
+    } else if (msg.status === 'hiro_settings') {
+      if (msg.settings) setHiroSettings(msg.settings);
+      if (typeof msg.voice_installed === 'boolean') setVoiceInstalled(msg.voice_installed);
+    } else if (msg.status === 'hiro_log') {
+      setCareRecords(Array.isArray(msg.records) ? msg.records : []);
+      if (msg.stock) setCareStock(msg.stock);
+    } else if (msg.status === 'hiro_care_started') {
+      setCare((prev) => ({ ...prev, phase: 'starting' }));
+      setCurrentActivityName('hiro_first_aid.py');
+      addLog(msg.message || 'Care mode is starting.', 'success');
+    } else if (msg.status === 'hiro_sent') {
+      // Acknowledged; the activity reports what happens next as hiro_events.
     } else if (msg.status === 'calib_data') {
       if (typeof msg.calibrated === 'boolean') {
         setIsRobotCalibrated(msg.calibrated);
@@ -794,10 +832,15 @@ function AppContent({
       if (msg.bins && typeof msg.bins === 'object') {
         setBinPoses(msg.bins);
       }
+      if (msg.leds && typeof msg.leds === 'object') {
+        setBinLeds(msg.leds);
+      }
       if (typeof msg.calibrated === 'boolean') {
         setIsRobotCalibrated(msg.calibrated);
       }
       addLog('Loaded supply bin pointing poses from Hiro.', 'success');
+    } else if (msg.status === 'bin_led_tested') {
+      addLog(msg.message || 'LED test finished.', 'success');
     } else if (msg.status === 'bin_moved') {
       setBinBusy(null);
     } else if (msg.status === 'bin_saved') {
@@ -886,10 +929,18 @@ function AppContent({
         'success'
       );
     } else if (msg.status === 'starting') {
+      setCurrentActivityName(msg.name || null);
+      if (!isCareActivity(msg.name)) {
+        setCare((prev) => ({ ...prev, phase: 'off', listening: false }));
+      }
       setIsRunning(true);
       setRunningScriptInfo({ name: msg.name, type: msg.type, pid: msg.pid });
       addLog(`Script "${msg.name}" started successfully (PID: ${msg.pid}).`, 'success');
     } else if (msg.status === 'stopped' || (msg.status === 'failed' && msg.event === 'completed')) {
+      if (msg.status === 'stopped' || isCareActivity(msg.name)) {
+        setCurrentActivityName(null);
+        setCare((prev) => ({ ...prev, phase: 'off', listening: false }));
+      }
       setIsRunning(false);
       setRunningScriptInfo(null);
       const isFailed = msg.status === 'failed' || msg.returncode !== 0;
@@ -900,6 +951,12 @@ function AppContent({
     } else if (msg.status === 'status') {
       if (typeof msg.calibrated === 'boolean') {
         setIsRobotCalibrated(msg.calibrated);
+      }
+      setCurrentActivityName(msg.name || null);
+      if (isCareActivity(msg.name)) {
+        setCare((prev) => (prev.phase === 'off' ? { ...prev, phase: 'standby' } : prev));
+      } else {
+        setCare((prev) => ({ ...prev, phase: 'off', listening: false }));
       }
       if (typeof msg.ambient === 'boolean') {
         setIsAmbientAlive(msg.ambient);
@@ -1449,6 +1506,82 @@ function AppContent({
     setIsTogglingHotspot(false);
     setIsTogglingBtSsh(false);
     addLog('Disconnected from Hiro.', 'info');
+  };
+
+  // --- Hiro care mode ---------------------------------------------------------
+
+  const notifyStaff = (title: string, body: string) => {
+    const w: any = globalThis as any;
+    if (Platform.OS !== 'web' || !w.document) return;
+    try {
+      // Three short beeps so someone across the room notices.
+      const AudioCtx = w.AudioContext || w.webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        [0, 0.35, 0.7].forEach((t) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.25, ctx.currentTime + t);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.25);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(ctx.currentTime + t);
+          osc.stop(ctx.currentTime + t + 0.3);
+        });
+      }
+    } catch {
+      // Sound is a bonus; the banner is the alert.
+    }
+    try {
+      const N = w.Notification;
+      if (N && N.permission === 'granted') {
+        new N(title, { body });
+      }
+    } catch {
+      // Notifications unavailable.
+    }
+  };
+
+  const handleHiroEvent = (event: any) => {
+    setCare((prev) => reduceCareEvent(prev, event));
+    if (event.kind === 'ready' || (event.kind === 'state' && event.state === 'standby')) {
+      setCurrentActivityName((prev) => (isCareActivity(prev) ? prev : 'hiro_first_aid.py'));
+    }
+    if (event.kind === 'escalated') {
+      const flags = (event.red_flags || []).map(redFlagLabel).join(', ') || 'Red flag';
+      addLog(`🚨 Hiro escalated: ${flags}`, 'error');
+      notifyStaff('Hiro: staff needed now', `${flags}${event.heard ? ` ("${event.heard}")` : ''}`);
+      setActiveTab('care');
+    }
+    if (event.kind === 'interaction' && event.record) {
+      setCareRecords((prev) => [...prev, event.record].slice(-500));
+      // Stock estimates depend on the log, so ask the robot again.
+      sendJsonCommand({ command: 'hiro_log_get', limit: 500 });
+    }
+  };
+
+  const handleStartCare = () => {
+    try {
+      const N = Platform.OS === 'web' ? (globalThis as any).Notification : null;
+      if (N && N.permission === 'default') N.requestPermission();
+    } catch {
+      // Ignore: alerts still show in the page.
+    }
+    sendJsonCommand({ command: 'hiro_care_start', force: true });
+  };
+
+  const handleHiroSay = (text: string) => sendJsonCommand({ command: 'hiro_say', text });
+  const handleHiroHear = (text: string) => sendJsonCommand({ command: 'hiro_hear', text });
+  const handleHiroCancel = () => sendJsonCommand({ command: 'hiro_cancel' });
+  const handleRefreshCareLog = () => sendJsonCommand({ command: 'hiro_log_get', limit: 500 });
+  const handleClearCareLog = () => sendJsonCommand({ command: 'hiro_log_clear' });
+  const handleSaveHiroSettings = (update: Partial<HiroSettings>) => {
+    setHiroSettings((prev) => (prev ? { ...prev, ...update, stock: { ...prev.stock, ...(update.stock || {}) } } : prev));
+    sendJsonCommand({ command: 'hiro_settings_set', settings: update });
+    if (update.stock) {
+      // Refresh the stock estimate with the new count.
+      setTimeout(() => sendJsonCommand({ command: 'hiro_log_get', limit: 500 }), 300);
+    }
   };
 
   const handlePing = () => {
@@ -2142,7 +2275,7 @@ Conform strictly to JSON state machine specification:
         <View style={styles.hudTitleContainer}>
           <Text style={styles.hudTitle}>🤖 Hiro First Aid Assistant</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-            <Text style={[styles.hudSubTitle, { marginTop: 0 }]}>Your Interactive Learning Portal</Text>
+            <Text style={[styles.hudSubTitle, { marginTop: 0 }]}>Your first-aid companion for the makerspace</Text>
             {isAuthenticated ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 {loggedInUser ? (
@@ -2248,115 +2381,91 @@ Conform strictly to JSON state machine specification:
         </View>
       </View>
 
-      {/* Tab Navigation */}
-      <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'console' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('console')}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Console view tab"
-          accessibilityState={{ selected: activeTab === 'console' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'console' && styles.tabButtonTextActive]}>
-            Chat & Manual Control
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'activities' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('activities')}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Robot Activities tab"
-          accessibilityState={{ selected: activeTab === 'activities' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'activities' && styles.tabButtonTextActive]}>
-            Robot Activities
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'calibration' && styles.tabButtonActive]}
-          onPress={() => {
-            setActiveTab('calibration');
-            if (connectionStatus === 'connected' && !motorCalibration) {
-              handleFetchCalibration();
-            }
-          }}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Motor Calibration Studio tab"
-          accessibilityState={{ selected: activeTab === 'calibration' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'calibration' && styles.tabButtonTextActive]}>
-            {isRobotCalibrated === false ? '⚠️ Motor Calibration' : '🦾 Motor Calibration'}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'bins' && styles.tabButtonActive]}
-          onPress={() => {
-            setActiveTab('bins');
-            if (connectionStatus === 'connected' && !binPoses) {
-              handleFetchBins();
-            }
-          }}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Bin Pointing Calibration tab"
-          accessibilityState={{ selected: activeTab === 'bins' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'bins' && styles.tabButtonTextActive]}>
-            🩹 Bin Pointing
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'planner' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('planner')}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Lesson Planner tab"
-          accessibilityState={{ selected: activeTab === 'planner' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'planner' && styles.tabButtonTextActive]}>
-            Lesson Planner
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'interaction' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('interaction')}
-          activeOpacity={0.8}
-          accessibilityRole="tab"
-          focusable={true}
-          accessibilityLabel="Interaction Designer tab"
-          accessibilityState={{ selected: activeTab === 'interaction' }}
-        >
-          <Text style={[styles.tabButtonText, activeTab === 'interaction' && styles.tabButtonTextActive]}>
-            Interaction Designer
-          </Text>
-        </TouchableOpacity>
-        {userRole === 'admin' && (
+      {/* Tab Navigation: Hiro's first-aid tools first; Gigi's lesson tools under "More". */}
+      <View style={styles.tabContainer} accessibilityRole="tablist">
+        {(
+          [
+            { key: 'care', label: care.alert ? '🚨 Care' : '🩺 Care', a11y: 'Hiro care mode' },
+            { key: 'bins', label: '🩹 Supply Bins', a11y: 'Supply bin pointing calibration' },
+            {
+              key: 'calibration',
+              label: isRobotCalibrated === false ? '⚠️ Motors' : '🦾 Motors',
+              a11y: 'Motor calibration studio',
+            },
+            { key: 'activities', label: '🎛 Activities', a11y: 'Robot activities' },
+            { key: 'console', label: '🔌 Robot & Connection', a11y: 'Connection, Wi-Fi and robot log' },
+            ...(showGigiTools
+              ? [
+                  { key: 'planner', label: '📚 Lesson Planner', a11y: 'Lesson planner (Gigi)' },
+                  { key: 'interaction', label: '🎭 Interaction Designer', a11y: 'Interaction designer (Gigi)' },
+                ]
+              : []),
+            ...(userRole === 'admin' ? [{ key: 'manager', label: '🔑 Manager', a11y: 'User access management' }] : []),
+          ] as { key: typeof activeTab; label: string; a11y: string }[]
+        ).map((tab) => (
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'manager' && styles.tabButtonActive]}
-            onPress={() => setActiveTab('manager')}
+            key={tab.key}
+            style={[styles.tabButton, activeTab === tab.key && styles.tabButtonActive]}
+            onPress={() => {
+              setActiveTab(tab.key);
+              if (connectionStatus !== 'connected') return;
+              if (tab.key === 'calibration' && !motorCalibration) handleFetchCalibration();
+              if (tab.key === 'bins' && !binPoses) handleFetchBins();
+              if (tab.key === 'care') {
+                sendRawCommand('STATUS');
+                if (!hiroSettings) sendJsonCommand({ command: 'hiro_settings_get' });
+              }
+            }}
             activeOpacity={0.8}
             accessibilityRole="tab"
             focusable={true}
-            accessibilityLabel="User access management tab"
-            accessibilityState={{ selected: activeTab === 'manager' }}
+            accessibilityLabel={`${tab.a11y} tab`}
+            accessibilityState={{ selected: activeTab === tab.key }}
           >
-            <Text style={[styles.tabButtonText, activeTab === 'manager' && styles.tabButtonTextActive]}>
-              Manager Panel
-            </Text>
+            <Text style={[styles.tabButtonText, activeTab === tab.key && styles.tabButtonTextActive]}>{tab.label}</Text>
           </TouchableOpacity>
-        )}
+        ))}
+        <TouchableOpacity
+          style={styles.tabButton}
+          onPress={() => {
+            if (showGigiTools && (activeTab === 'planner' || activeTab === 'interaction')) setActiveTab('care');
+            setShowGigiTools((v) => !v);
+          }}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showGigiTools }}
+          accessibilityLabel={showGigiTools ? 'Hide Gigi lesson tools' : 'Show Gigi lesson tools'}
+        >
+          <Text style={styles.tabButtonText}>{showGigiTools ? '‹ Less' : 'More ›'}</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Tab Views */}
-      {activeTab === 'console' ? (
+      {activeTab === 'care' ? (
+        <CareView
+          connectionStatus={connectionStatus}
+          connectionError={connectionError}
+          onConnect={connectToGigi}
+          care={care}
+          careActive={isCareActivity(currentActivityName) || !['off', 'stopped'].includes(care.phase)}
+          otherActivity={currentActivityName && !isCareActivity(currentActivityName) ? currentActivityName : null}
+          isRobotCalibrated={isRobotCalibrated}
+          settings={hiroSettings}
+          voiceInstalled={voiceInstalled}
+          records={careRecords}
+          stock={careStock}
+          onStartCare={handleStartCare}
+          onStopCare={handleStopScript}
+          onSay={handleHiroSay}
+          onHear={handleHiroHear}
+          onCancel={handleHiroCancel}
+          onAcknowledgeAlert={() => setCare((prev) => clearAlert(prev))}
+          onRefreshLog={handleRefreshCareLog}
+          onClearLog={handleClearCareLog}
+          onSaveSettings={handleSaveHiroSettings}
+          onOpenBins={() => setActiveTab(isRobotCalibrated === false ? 'calibration' : 'bins')}
+        />
+      ) : activeTab === 'console' ? (
         <ConsoleView
           connectionMode={connectionMode}
           isMobileBrowser={isMobileBrowser}
@@ -2451,6 +2560,8 @@ Conform strictly to JSON state machine specification:
           onPointAtBin={handlePointAtBin}
           onHomeArms={handleHomeArms}
           onReleaseMotors={handleReleaseBinMotors}
+          binLeds={binLeds}
+          onTestLed={(bin?: BinId) => sendJsonCommand(bin ? { command: 'bin_led_test', bin } : { command: 'bin_led_test' })}
         />
       ) : activeTab === 'planner' ? (
         <PlannerView
