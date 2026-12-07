@@ -202,6 +202,49 @@ class FakeGpio:
     def release(self):
         self.held = False
         self.values = {k: False for k in self.values}
+        self.releases = getattr(self, "releases", 0) + 1
+
+
+class FakeLineRequest:
+    def __init__(self, lines, log):
+        self.values = {line: 0 for line in lines}
+        self.log = log
+
+    def set_value(self, line, value):
+        self.values[line] = value
+
+    def release(self):
+        self.log.append(dict(self.values))
+
+
+class GpiodV2Tests(unittest.TestCase):
+    """_Gpio with a stand-in for the libgpiod 2 Python module."""
+
+    def test_release_drives_lines_low_first(self):
+        # The kernel keeps a released line at its last level: a lit LED that
+        # was released without going low first stayed on.
+        import types
+        from unittest import mock
+
+        released = []
+        line_mod = types.SimpleNamespace(
+            Direction=types.SimpleNamespace(OUTPUT="out"),
+            Value=types.SimpleNamespace(ACTIVE=1, INACTIVE=0),
+        )
+        fake = types.SimpleNamespace(
+            line=line_mod,
+            LineSettings=lambda **kw: kw,
+            request_lines=lambda path, consumer, config: FakeLineRequest(next(iter(config)), released),
+        )
+        with mock.patch.dict(sys.modules, {"gpiod": fake, "gpiod.line": line_mod}):
+            from gigi.firstaid import leds
+
+            gpio = leds._Gpio()
+            gpio.acquire({"gpiochip4": [5, 6, 7]})
+            gpio.set("gpiochip4", 5, True)
+            gpio.release()
+        self.assertEqual(released, [{5: 0, 6: 0, 7: 0}])
+        self.assertEqual(gpio.requests, {})
 
 
 class BinLedTests(unittest.TestCase):
@@ -241,6 +284,30 @@ class BinLedTests(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(self.leds.lit, set())
         self.assertFalse(self.gpio.held)
+
+    def test_parks_all_lines_low_at_start(self):
+        # An unused pin may be pulled up at boot, enough to make its LED glow.
+        gpio = FakeGpio()
+        self.leds_module.BinLeds(gpio=gpio)
+        self.assertEqual(len(gpio.values), 6)
+        self.assertFalse(any(gpio.values.values()))
+        self.assertFalse(gpio.held)
+        self.leds_module.BinLeds(gpio=FakeGpio(busy=True))  # another process has them: no error
+
+    def test_show_lights_exactly_those(self):
+        self.leds.light("gauze")
+        self.leds.show(["wipes", "bandages"])
+        self.assertEqual(self.leds.lit, {"left_1", "left_3"})
+        self.assertTrue(self.gpio.values[("gpiochip1", 4)])
+        self.assertFalse(self.gpio.values[("gpiochip1", 6)])
+        releases = self.gpio.releases
+        self.leds.show([])
+        self.assertEqual(self.leds.lit, set())
+        self.assertFalse(self.gpio.held)
+        self.leds.show([])  # nothing to do: lines are not touched again
+        self.assertEqual(self.gpio.releases, releases + 1)
+        self.leds.show(["lasers"])
+        self.assertEqual(self.leds.lit, set())
 
     def test_busy_lines_report_an_error(self):
         leds = self.leds_module.BinLeds(gpio=FakeGpio(busy=True))
