@@ -35,10 +35,14 @@ gitignored ``hiroBinLeds.json``::
 
 Lines are requested only while an LED is lit and released when all are off,
 so the daemon (bin calibration in the portal) and the first-aid activity can
-both use them, one at a time. Without libgpiod (on a laptop) it only logs.
+both use them, one at a time. A released line keeps its last level, so every
+line is driven low before it is released, and ``BinLeds`` drives them all low
+once at start: an unused pin floats or is pulled up at boot, and a pull-up is
+enough to make an LED glow. Without libgpiod (on a laptop) it only logs.
 
     python -m gigi.firstaid.leds test           # light each bin's LED in turn
     python -m gigi.firstaid.leds on gauze       # light one (Ctrl+C to stop)
+    python -m gigi.firstaid.leds off            # drive all six low
 """
 
 from __future__ import annotations
@@ -137,6 +141,7 @@ class _Gpio:
         except ImportError:
             self.gpiod = None
         self.requests: Dict[str, object] = {}  # chip -> request (v2) or list of lines (v1)
+        self.lines: Dict[str, list] = {}  # chip -> requested line offsets
 
     @property
     def available(self) -> bool:
@@ -162,6 +167,7 @@ class _Gpio:
                 for line in bulk:
                     line.request(consumer="hiro-bin-leds", type=gpiod.LINE_REQ_DIR_OUT, default_val=0)
                 self.requests[chip] = bulk
+            self.lines[chip] = lines
 
     def set(self, chip: str, line: int, on: bool) -> None:
         req = self.requests[chip]
@@ -173,17 +179,27 @@ class _Gpio:
             req.set_value(line, Value.ACTIVE if on else Value.INACTIVE)
 
     def release(self) -> None:
-        for req in self.requests.values():
+        """Drives every held line low, then releases it.
+
+        The kernel leaves a released line at its last level, so releasing a lit
+        line would leave its LED on.
+        """
+        for chip, req in self.requests.items():
             try:
                 if isinstance(req, list):
                     for line in req:
                         line.set_value(0)
                         line.release()
                 else:
+                    from gpiod.line import Value
+
+                    for line in self.lines.get(chip, ()):
+                        req.set_value(line, Value.INACTIVE)
                     req.release()
             except Exception as e:
                 logger.warning(f"Releasing LED lines failed: {e}")
         self.requests = {}
+        self.lines = {}
 
 
 class BinLeds:
@@ -197,6 +213,35 @@ class BinLeds:
         self._timer: Optional[threading.Timer] = None
         if not self.gpio.available:
             logger.info("libgpiod unavailable: bin LEDs are simulated")
+        else:
+            self.park()
+
+    def _by_chip(self) -> Dict[str, list]:
+        by_chip: Dict[str, list] = {}
+        for p in self.pins.values():
+            by_chip.setdefault(p.chip, []).append(p.line)
+        return by_chip
+
+    def park(self) -> Optional[str]:
+        """Drives all six lines low and releases them, so no LED glows at rest.
+
+        Skipped while another process has them (it is lighting a bin).
+        """
+        if not self.gpio.available:
+            return None
+        with self.lock:
+            if self.lit:
+                return None
+            try:
+                self.gpio.acquire(self._by_chip())
+                for p in self.pins.values():
+                    self.gpio.set(p.chip, p.line, False)
+                return None
+            except Exception as e:
+                logger.info(f"Bin LEDs not parked: {e}")
+                return f"Bin LEDs unavailable: {e}"
+            finally:
+                self.gpio.release()
 
     def _apply(self) -> Optional[str]:
         """Sets every LED to match ``self.lit``. Returns an error message, if any."""
@@ -207,10 +252,7 @@ class BinLeds:
             if not self.lit:
                 self.gpio.release()
                 return None
-            by_chip: Dict[str, list] = {}
-            for p in self.pins.values():
-                by_chip.setdefault(p.chip, []).append(p.line)
-            self.gpio.acquire(by_chip)
+            self.gpio.acquire(self._by_chip())
             for bin_id, p in self.pins.items():
                 self.gpio.set(p.chip, p.line, bin_id in self.lit)
             return None
@@ -235,6 +277,20 @@ class BinLeds:
             if exclusive:
                 self.lit = set()
             self.lit.add(bin_id)
+            return self._apply()
+
+    def show(self, supplies: Iterable[str]) -> Optional[str]:
+        """Lights exactly these bins (by supply name or bin id); none turns all off."""
+        wanted = set()
+        for name in supplies:
+            bin_id = name if name in self.pins else find_bin(name)
+            if bin_id is not None:
+                wanted.add(bin_id)
+        with self.lock:
+            self._cancel_timer()
+            if wanted == self.lit:  # already showing these (or nothing lit and nothing held)
+                return None
+            self.lit = wanted
             return self._apply()
 
     def off(self, bin_or_supply: Optional[str] = None) -> Optional[str]:
@@ -304,7 +360,7 @@ def main(argv: Optional[list] = None) -> int:
     if args.cmd == "test":
         error = leds.test_all()
     elif args.cmd == "off":
-        error = leds.off()
+        error = leds.off()  # BinLeds() already drove all six low
     else:
         error = leds.light(args.bin)
         if not error:

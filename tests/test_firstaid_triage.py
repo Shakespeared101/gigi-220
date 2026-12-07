@@ -239,6 +239,7 @@ class FakeRobot:
         self.said = []
         self.pointed = []
         self.rests = 0
+        self.highlights = []  # (number of lines said so far, supplies)
 
     def say(self, text):
         self.said.append(text)
@@ -265,6 +266,7 @@ class FakeRobot:
             find_bin=BINS.get, llm=llm, log=lambda m: None, sleep=lambda s: None,
             confirm_steps=confirm_steps,
             on_event=lambda kind, data: self.events.append((kind, data)),
+            highlight=lambda supplies: self.highlights.append((len(self.said), list(supplies))),
         )
 
     def steps_said(self):
@@ -519,6 +521,46 @@ class StepCheckTests(unittest.TestCase):
         self.assertEqual(r["outcome"], "cared")
         self.assertIsNotNone(r["seconds_to_supplies"])
         self.assertEqual(robot.events[-1], ("state", {"state": "standby"}))
+
+
+
+class StepHighlightTests(unittest.TestCase):
+    """While a step is read, the bins it talks about are lit."""
+
+    def test_step_supplies(self):
+        from gigi.firstaid.triage import step_supplies
+
+        self.assertEqual(step_supplies("Gently clean around it with a wipe."), ["wipes"])
+        self.assertEqual(step_supplies("Press a gauze pad firmly on it."), ["gauze"])
+        self.assertEqual(step_supplies("Put on gloves before you touch the wound."), ["gloves"])
+        self.assertEqual(step_supplies("Hold it under cool running water. Don't use ice."), [])
+        self.assertEqual(step_supplies("If it's an instant ice pack, squeeze it."), ["ice packs"])
+
+    def test_each_step_lights_its_bins_before_it_is_read(self):
+        robot = FakeRobot(answers=["Hiro I cut my finger", "two", "done", "done", "done", "yes"])
+        robot.dialogue(confirm_steps=True).standby()
+        self.assertEqual([s for _, s in robot.highlights], [[], ["wipes"], ["bandages"]])
+        steps = robot.steps_said()
+        for (said_before, _), step in zip(robot.highlights, steps):
+            self.assertEqual(robot.said[said_before], step)
+        step_events = [e for kind, e in robot.events if kind == "step" and e["outcome"] is None]
+        self.assertEqual([e["supplies"] for e in step_events], [[], ["wipes"], ["bandages"]])
+
+    def test_repeat_lights_them_again(self):
+        robot = FakeRobot(answers=["Hiro I cut my finger", "two", "repeat please", "yes"])
+        robot.dialogue().standby()
+        self.assertEqual([s for _, s in robot.highlights], [[], ["wipes"], ["bandages"]] * 2)
+
+    def test_led_failure_does_not_stop_care(self):
+        robot = FakeRobot(answers=["Hiro I cut my finger", "two", "yes"])
+        d = robot.dialogue()
+
+        def broken(supplies):
+            raise OSError("Device or resource busy")
+
+        d.highlight = broken
+        d.standby()
+        self.assertEqual(len(robot.steps_said()), 3)
 
 
 if __name__ == "__main__":

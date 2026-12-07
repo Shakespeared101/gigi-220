@@ -439,6 +439,14 @@ def find_requested_supplies(text: str) -> List[str]:
     return found
 
 
+def step_supplies(step: str) -> List[str]:
+    """Supplies a care step talks about, so their bins can be lit while it is read.
+
+    "Gently clean around it with a wipe." -> ["wipes"]; "Don't use ice." -> [].
+    """
+    return find_requested_supplies(step)
+
+
 def triage(text: Optional[str]) -> Triage:
     """Extracts injury type, body part, modifiers and red flags from a transcript."""
     norm = normalize(text)

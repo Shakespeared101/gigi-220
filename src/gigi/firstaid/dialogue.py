@@ -9,6 +9,8 @@ can be tested without hardware:
 - ``point(bin_id, text)`` points at a bin while saying ``text``. It returns
   False if the arm could not move (for example, uncalibrated motors).
 - ``rest()`` lowers the arms after pointing.
+- ``highlight(supplies)``, optional, is called as each care step is read with
+  the supplies that step talks about (often none), so their bins can light up.
 - ``llm(text)``, optional, returns a model reply used to label injuries the
   rules did not recognize.
 
@@ -42,6 +44,7 @@ from gigi.firstaid.triage import (
     parse_pain,
     said_ow,
     step_minutes,
+    step_supplies,
     strip_wake_words,
     triage,
 )
@@ -131,6 +134,7 @@ class FirstAidDialogue:
         check_in_every: float = 120.0,
         max_step_silences: int = 2,
         on_event: Optional[Callable[[str, dict], None]] = None,
+        highlight: Optional[Callable[[List[str]], None]] = None,
     ) -> None:
         self.say = say
         self.listen = listen
@@ -155,6 +159,7 @@ class FirstAidDialogue:
         self.check_in_every = check_in_every
         self.max_step_silences = max_step_silences
         self.on_event = on_event or (lambda kind, data: None)
+        self.highlight = highlight or (lambda supplies: None)
         self.record: Optional[dict] = None
         self._taught_confirm = False
         self._acks = 0
@@ -392,6 +397,7 @@ class FirstAidDialogue:
     def _instruct(self, steps: List[str]) -> None:
         """Reads all the steps without stopping (used for "repeat")."""
         for number, step in enumerate(steps, start=1):
+            self._highlight(step)
             self.say(f"Step {number}. {step}")
             self.sleep(self.step_pause)
 
@@ -403,7 +409,8 @@ class FirstAidDialogue:
         total = len(steps)
         for number, step in enumerate(steps, start=1):
             self.emit("state", state="step")
-            self.emit("step", number=number, total=total, text=step, outcome=None)
+            supplies = self._highlight(step)
+            self.emit("step", number=number, total=total, text=step, outcome=None, supplies=supplies)
             self.say(f"Step {number}. {step}")
             if self.confirm_steps:
                 outcome, follow = self._confirm_step(number, step)
@@ -418,6 +425,15 @@ class FirstAidDialogue:
                 self._escalate(follow)
                 return False
         return True
+
+    def _highlight(self, step: str) -> List[str]:
+        """Shows the supplies a step talks about (their bin LEDs); returns them."""
+        supplies = step_supplies(step)
+        try:
+            self.highlight(supplies)
+        except Exception as e:  # LEDs are a nicety; never let them end the conversation.
+            self.log(f"Highlight failed: {e}")
+        return supplies
 
     def _confirm_step(self, number: int, step: str):
         """Asks whether step ``number`` was done and waits for an answer.

@@ -6,9 +6,11 @@ asks for help, or describes an injury ("Hiro, I cut my finger"), it:
 1. asks what happened if it doesn't know yet ("Is it a cut, a burn, or a bump?"),
 2. tells the person to get help now if it hears a red flag (heavy bleeding,
    eye injury, fainting, chemical or electrical burns...),
-3. points at each supply bin in the order the supplies are used,
+3. points at each supply bin in the order the supplies are used, lighting
+   its LED,
 4. asks for a pain rating, then gives the care steps one at a time, asking
-   after each one whether it was done before going on,
+   after each one whether it was done before going on; while a step is read,
+   the LEDs of the bins it talks about light up ("clean it with a wipe"),
 5. asks if they are satisfied with their care, and can repeat the steps.
 
 Asking for a supply by name ("Hiro, where are the gloves?") skips the dialogue
@@ -93,8 +95,9 @@ def main() -> None:
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
 
-    # One LED per bin (gigi.firstaid.leds): lit while Hiro points at it and
-    # for a little while after the conversation, so the person can find it.
+    # One LED per bin (gigi.firstaid.leds): lit while Hiro points at it, then
+    # while Hiro reads each care step that uses it ("clean it with a wipe"),
+    # and for a little while after the conversation.
     leds = BinLeds()
 
     can_point = bool(gigi.movement) and calibrated
@@ -226,6 +229,12 @@ def main() -> None:
         time.sleep(POINT_HOLD)
         return True
 
+    def highlight(supplies: list) -> None:
+        """Lights the bins a care step talks about (none: all off)."""
+        error = leds.show(supplies)
+        if error:
+            print(f"[Hiro] {error}")
+
     def rest() -> None:
         if can_point:
             gigi.movement.home_position(duration=1.0)
@@ -249,6 +258,7 @@ def main() -> None:
 
     dialogue = FirstAidDialogue(
         say=say, listen=listen, point=point, rest=rest, llm=llm, on_event=on_event,
+        highlight=highlight,
     )
     apply_settings({})
 
