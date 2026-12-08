@@ -33,6 +33,9 @@ gitignored ``hiroBinLeds.json``::
 
     {"left_1": {"chip": "gpiochip1", "line": 4, "pin": 29}, ...}
 
+The ``swap`` command writes it for you when two bins' LEDs are wired to each
+other's pins (``swap wipes bandages``); ``reset`` goes back to the table above.
+
 Lines are requested only while an LED is lit and released when all are off,
 so the daemon (bin calibration in the portal) and the first-aid activity can
 both use them, one at a time. A released line keeps its last level, so every
@@ -43,6 +46,8 @@ enough to make an LED glow. Without libgpiod (on a laptop) it only logs.
     python -m gigi.firstaid.leds test           # light each bin's LED in turn
     python -m gigi.firstaid.leds on gauze       # light one (Ctrl+C to stop)
     python -m gigi.firstaid.leds off            # drive all six low
+    python -m gigi.firstaid.leds swap wipes bandages   # LEDs wired the other way round
+    python -m gigi.firstaid.leds reset          # back to the default pins
 """
 
 from __future__ import annotations
@@ -122,6 +127,42 @@ def load_led_pins(path: Optional[Path] = None) -> Dict[str, LedPin]:
         except (KeyError, TypeError, ValueError) as e:
             logger.warning(f"Ignoring LED override for {bin_id}: {e}")
     return pins
+
+
+def _resolve_bin(name: str) -> str:
+    bin_id = name if name in BIN_IDS else find_bin(name)
+    if bin_id is None:
+        raise ValueError(f"Unknown bin or supply '{name}'. Use one of: {', '.join(BIN_IDS)}, or a supply name.")
+    return bin_id
+
+
+def save_led_pins(pins: Dict[str, LedPin], path: Optional[Path] = None) -> None:
+    """Stores the bins whose pin differs from the default; no differences removes the file."""
+    from gigi.firstaid.care import _write_atomic  # keeps files owned by the checkout's user
+
+    path = Path(path) if path is not None else LED_CONFIG_FILE
+    overrides = {b: pins[b].as_dict() for b in BIN_IDS if pins[b] != DEFAULT_LED_PINS[b]}
+    if not overrides:
+        path.unlink(missing_ok=True)
+        return
+    _write_atomic(path, json.dumps(overrides, indent=2))
+
+
+def swap_bins(a: str, b: str, path: Optional[Path] = None) -> Dict[str, LedPin]:
+    """Swaps two bins' LED pins (by bin id or supply name), saves and returns the map."""
+    a_id, b_id = _resolve_bin(a), _resolve_bin(b)
+    if a_id == b_id:
+        raise ValueError("Pick two different bins.")
+    pins = load_led_pins(path)
+    pins[a_id], pins[b_id] = pins[b_id], pins[a_id]
+    save_led_pins(pins, path)
+    return pins
+
+
+def reset_led_pins(path: Optional[Path] = None) -> Dict[str, LedPin]:
+    """Back to DEFAULT_LED_PINS."""
+    save_led_pins(dict(DEFAULT_LED_PINS), path)
+    return dict(DEFAULT_LED_PINS)
 
 
 def led_table(pins: Optional[Dict[str, LedPin]] = None) -> Dict[str, dict]:
@@ -350,11 +391,27 @@ def main(argv: Optional[list] = None) -> int:
     on = sub.add_parser("on", help="light one bin until Ctrl+C")
     on.add_argument("bin", help="bin id (left_2) or supply (gauze)")
     sub.add_parser("off", help="turn all off")
+    swap = sub.add_parser("swap", help="swap two bins' LED pins (e.g. swap wipes bandages; burn-cream, ice-packs)")
+    swap.add_argument("first")
+    swap.add_argument("second")
+    sub.add_parser("reset", help="go back to the default pins")
     args = parser.parse_args(argv)
 
-    if args.cmd == "table":
+    def print_table() -> None:
         for bin_id, row in led_table().items():
             print(f"{bin_id:8} {row['supply']:11} pin {row['pin']:>2}  {row['gpio']:9} {row['chip']} line {row['line']}")
+
+    if args.cmd == "table":
+        print_table()
+        return 0
+    if args.cmd in ("swap", "reset"):
+        try:
+            swap_bins(args.first, args.second) if args.cmd == "swap" else reset_led_pins()
+        except (ValueError, OSError) as e:
+            print(e)
+            return 1
+        print_table()
+        print("Saved. Restart Hiro to use it: sudo systemctl restart gigi-bluetooth")
         return 0
     leds = BinLeds()
     if args.cmd == "test":

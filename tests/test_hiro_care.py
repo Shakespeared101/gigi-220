@@ -309,6 +309,28 @@ class BinLedTests(unittest.TestCase):
         self.leds.show(["lasers"])
         self.assertEqual(self.leds.lit, set())
 
+    def test_swap_and_reset(self):
+        m = self.leds_module
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "hiroBinLeds.json"
+            pins = m.swap_bins("wipes", "bandages", path)
+            self.assertEqual(pins["left_1"].pin, 22)
+            self.assertEqual(pins["left_3"].pin, 29)
+            reloaded = m.load_led_pins(path)
+            self.assertEqual(reloaded, pins)
+            self.assertEqual(set(json.loads(path.read_text())), {"left_1", "left_3"})
+            # Swapping back needs no file at all.
+            m.swap_bins("left_1", "left_3", path)
+            self.assertFalse(path.exists())
+            m.swap_bins("burn-cream", "ice-packs", path)
+            self.assertEqual(m.load_led_pins(path)["right_1"].pin, 37)
+            m.reset_led_pins(path)
+            self.assertEqual(m.load_led_pins(path), m.DEFAULT_LED_PINS)
+            with self.assertRaises(ValueError):
+                m.swap_bins("wipes", "lasers", path)
+            with self.assertRaises(ValueError):
+                m.swap_bins("wipes", "left_1", path)
+
     def test_busy_lines_report_an_error(self):
         leds = self.leds_module.BinLeds(gpio=FakeGpio(busy=True))
         self.assertIn("busy", leds.light("gauze"))
